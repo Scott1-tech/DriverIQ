@@ -1,0 +1,51 @@
+import Link from "next/link";
+import { load } from "@/data/session";
+import { codeInfo } from "@/data/seed";
+import { decide } from "../actions";
+import { Card, Chip } from "@/components/ui";
+
+export default async function Review({ searchParams }: { searchParams: Promise<{ tab?: string }> }) {
+  const { tab = "match" } = await searchParams;
+  const { model, state } = await load();
+  const ro = state.role === "viewer";
+  const matches = model.events.filter((e) => e.status === "needs_review" || e.status === "unmatched");
+  const faults = model.verified.filter((e) => e.type === "accident" && e.attributes.fault === "pending");
+  const lates = model.verified.filter((e) => e.type === "load" && e.attributes.late && !e.attributes.lateCause);
+  const disputes = model.verified.filter((e) => e.type === "violation" && e.attributes.dispute === "open");
+  const name = (id?: string) => model.drivers.find((d) => d.id === id)?.name ?? "–";
+  const tabs = [["match", "Unsure matches", matches.length], ["fault", "Accident fault", faults.length], ["late", "Late-load cause", lates.length], ["dispute", "Open disputes", disputes.length]] as const;
+  const Btn = ({ id, d, label, ghost }: { id: string; d: object; label: string; ghost?: boolean }) => ro ? null : <form action={decide.bind(null, id, d)}><button className={`btn ${ghost ? "btn-ghost" : ""} px-3 py-1.5`}>{label}</button></form>;
+  return (
+    <div className="fade mx-auto max-w-6xl space-y-5">
+      <h1 className="text-2xl font-bold">Review queue</h1>
+      <div className="flex items-center gap-2 rounded-xl bg-sky-50 px-4 py-2 text-sm text-sky-800">🔒 Nothing here counts until a person decides</div>
+      <div className="flex gap-2 overflow-x-auto">{tabs.map(([t, l, n]) => <Chip key={t} href={`/review?tab=${t}`} active={tab === t}>{l} <span className="num opacity-70">{n}</span></Chip>)}</div>
+      <Card>
+        <div className="overflow-x-auto"><table className="t"><tbody>
+          {tab === "match" && matches.map((e) => {
+            const candidates = model.drivers.filter((d) => d.unitId === e.unitId || d.id === e.driverId).slice(0, 2);
+            return (
+              <tr key={e.id}>
+                <td className="num">{e.occurredAt.slice(0, 10)}</td><td><Link href={`/proof/${e.id}`} className="font-semibold text-sky-700">{e.externalRef}</Link><div className="text-xs text-slate-500">{codeInfo(e.code)?.label} · {e.state} · truck {e.unitId?.slice(1)}</div></td>
+                <td><span className={`pill ${(e.matchConfidence ?? 0) >= 0.7 ? "bg-amber-50 text-[var(--watch)]" : "bg-slate-100 text-slate-500"}`}>{(e.matchConfidence ?? 0).toFixed(2)}</span></td>
+                <td><div className="flex flex-wrap gap-2">{candidates.map((c) => <Btn key={c.id} id={e.id} d={{ match: c.id }} label={`Confirm ${c.name}`} />)}<Btn id={e.id} d={{ reject: true }} label="Not ours" ghost /></div></td>
+              </tr>
+            );
+          })}
+          {tab === "fault" && faults.map((e) => (
+            <tr key={e.id}><td className="num">{e.occurredAt.slice(0, 10)}</td><td><Link href={`/proof/${e.id}`} className="font-semibold text-sky-700">{e.externalRef}</Link><div className="text-xs text-slate-500">{name(e.driverId)} · {e.attributes.injury ? "injury " : ""}{e.attributes.towaway ? "towaway" : ""}</div></td>
+              <td><div className="flex gap-2"><Btn id={e.id} d={{ fault: "preventable" }} label="Preventable" /><Btn id={e.id} d={{ fault: "non_preventable" }} label="Non-preventable" ghost /></div></td></tr>
+          ))}
+          {tab === "late" && lates.map((e) => (
+            <tr key={e.id}><td className="num">{e.occurredAt.slice(0, 10)}</td><td><b>{e.externalRef}</b><div className="text-xs text-slate-500">{name(e.driverId)}</div></td>
+              <td><div className="flex flex-wrap gap-2">{(["driver", "shipper_receiver", "breakdown", "weather", "dispatch"] as const).map((c) => <Btn key={c} id={e.id} d={{ lateCause: c }} label={c.replace("_", "/")} ghost={c !== "driver"} />)}</div></td></tr>
+          ))}
+          {tab === "dispute" && disputes.map((e) => (
+            <tr key={e.id}><td className="num">{e.occurredAt.slice(0, 10)}</td><td><Link href={`/proof/${e.id}`} className="font-semibold text-sky-700">{e.externalRef}</Link><div className="text-xs text-slate-500">{name(e.driverId)} · {e.code} · DataQs</div></td>
+              <td><div className="flex gap-2"><Btn id={e.id} d={{ dispute: "won" }} label="Driver won" /><Btn id={e.id} d={{ dispute: "lost" }} label="Upheld" ghost /></div></td></tr>
+          ))}
+        </tbody></table></div>
+      </Card>
+    </div>
+  );
+}

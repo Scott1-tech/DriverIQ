@@ -1,0 +1,35 @@
+@import "tailwindcss";
+
+:root {
+  --navy: #0f1e3d;
+  --bg: #f3f5f9;
+  --good: #16a34a;
+  --watch: #d97706;
+  --act: #dc2626;
+  --csa: #f97316;
+}
+html, body { background: var(--bg); color: #0f172a; font-family: Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif; }
+.num { font-variant-numeric: tabular-nums; }
+.card { background: white; border-radius: 16px; box-shadow: 0 1px 2px rgb(15 30 61 / .04), 0 4px 16px rgb(15 30 61 / .06); }
+.pill { display: inline-flex; align-items: center; border-radius: 999px; padding: 2px 10px; font-size: 12px; font-weight: 600; white-space: nowrap; }
+.chip { display: inline-flex; gap: 6px; align-items: center; border-radius: 999px; padding: 6px 14px; font-size: 13px; font-weight: 600; background: white; border: 1px solid #e2e8f0; color: #334155; white-space: nowrap; }
+.chip-on { background: var(--navy); border-color: var(--navy); color: white; }
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; border-radius: 10px; padding: 8px 14px; font-size: 13px; font-weight: 600; background: var(--navy); color: white; }
+.btn-ghost { background: white; color: #334155; border: 1px solid #e2e8f0; }
+.input { border: 1px solid #e2e8f0; border-radius: 10px; padding: 8px 10px; font-size: 14px; background: white; width: 100%; }
+table.t { width: 100%; border-collapse: collapse; font-size: 14px; }
+table.t th { text-align: left; font-size: 11px; text-transform: uppercase; letter-spacing: .04em; color: #64748b; font-weight: 600; padding: 8px 10px; border-bottom: 1px solid #eef2f7; white-space: nowrap; }
+table.t td { padding: 10px; border-bottom: 1px solid #f1f5f9; vertical-align: middle; white-space: nowrap; }
+table.t tr:hover td { background: #f8fafc; }
+
+@keyframes growx { from { transform: scaleX(0); } }
+@keyframes growy { from { transform: scaleY(0); } }
+@keyframes draw { from { stroke-dashoffset: 1; } }
+@keyframes ring { from { stroke-dashoffset: var(--c); } }
+@keyframes fadein { from { opacity: 0; transform: translateY(4px); } }
+.grow-x { transform-origin: left; animation: growx 300ms ease-out both; }
+.grow-y { transform-origin: bottom; animation: growy 300ms ease-out both; }
+.draw { stroke-dasharray: 1; stroke-dashoffset: 0; animation: draw 300ms ease-out both; }
+.ring-fill { animation: ring 300ms ease-out both; }
+.fade { animation: fadein 200ms ease-out both; }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }

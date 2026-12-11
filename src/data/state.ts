@@ -1,0 +1,33 @@
+/** Per-browser demo state (cookie). Replaced by Supabase tables in production. */
+import { z } from "zod";
+import { DEFAULT_RULESET, type RuleSet } from "@/domain/rules";
+import type { Role } from "@/domain/access";
+import type { CompanyId } from "@/domain/types";
+
+export const DecisionSchema = z.object({
+  fault: z.enum(["preventable", "non_preventable", "pending"]).optional(),
+  lateCause: z.enum(["driver", "shipper_receiver", "breakdown", "weather", "dispatch"]).optional(),
+  dispute: z.enum(["open", "won", "lost"]).optional(),
+  match: z.string().optional(), // driver id confirmed by a person
+  reject: z.boolean().optional(),
+});
+export type Decision = z.infer<typeof DecisionSchema>;
+
+export const AppStateSchema = z.object({
+  role: z.enum(["admin", "safety_manager", "dispatcher", "viewer"]).default("admin"),
+  companies: z.array(z.enum(["PTG", "OSY", "CFT", "RMR", "G1"])).default(["PTG", "OSY", "CFT", "RMR", "G1"]),
+  rules: z.any().optional(), // RuleSet override (versioned)
+  done: z.array(z.string()).default([]),
+  decisions: z.record(z.string(), DecisionSchema).default({}),
+  notes: z.array(z.object({ driverId: z.string(), at: z.string(), by: z.string(), topic: z.string(), signed: z.boolean() })).default([]),
+  history: z.array(z.object({ at: z.string(), by: z.string(), what: z.string(), version: z.number() })).default([]),
+});
+export type AppState = z.infer<typeof AppStateSchema> & { rules?: RuleSet };
+
+export const COOKIE = "diq_state";
+export function parseState(raw?: string): AppState {
+  try { return AppStateSchema.parse(raw ? JSON.parse(raw) : {}) as AppState; } catch { return AppStateSchema.parse({}) as AppState; }
+}
+export const rulesOf = (s: AppState): RuleSet => (s.rules as RuleSet | undefined) ?? DEFAULT_RULESET;
+export const ROLE_LABEL: Record<Role, string> = { admin: "Admin", safety_manager: "Safety manager", dispatcher: "Dispatcher", viewer: "Viewer" };
+export type { CompanyId };

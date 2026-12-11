@@ -1,0 +1,100 @@
+import type { Category } from "./types";
+
+export interface PointRule {
+  id: string;
+  label: string;
+  category: Category;
+  points: number; // negative = deduction; for CSA this is the multiplier sign
+  expiresMonths: number;
+}
+
+export interface PatternThresholds {
+  stateHotSpot: { windowDays: number; minEvents: number; minDrivers: number; rateMultiple: number };
+  truckRepeat: { windowDays: number; minEvents: number; minDrivers: number };
+  driverRepeat: { windowDays: number; minEvents: number };
+  fleetTrend: { recentDays: number; baselineDays: number; minIncreasePct: number; minEvents: number };
+  behaviorSpike: { windowDays: number; multiple: number; minMiles: number };
+  scoreDrop: { windowDays: number; minDrop: number };
+  csaLine: { margin: number };
+  alertStep: number;
+  cooldownDays: number;
+}
+
+export interface RuleSet {
+  version: number;
+  createdAt: string;
+  weights: Record<Category, number>;
+  bands: { good: number; watch: number }; // >= good -> good, >= watch -> watch, else act
+  rules: Record<RuleId, PointRule>;
+  truckFaultCodes: string[];
+  patterns: PatternThresholds;
+  minDays: number;
+  minLoads: number;
+}
+
+export type RuleId =
+  | "csa_violation"
+  | "oos_violation"
+  | "clean_inspection"
+  | "preventable_accident"
+  | "accident_injury_towaway"
+  | "late_delivery"
+  | "refused_load"
+  | "mvr_major"
+  | "mvr_minor"
+  | "severe_speeding"
+  | "phone_seatbelt"
+  | "harsh_braking";
+
+export const DEFAULT_TRUCK_FAULT_CODES = [
+  "393.9", "393.9A", "393.11", "393.47", "393.48", "393.75", "393.75A", "396.3A1", "396.17C", "393.45", "393.207",
+];
+
+export const DEFAULT_RULESET: RuleSet = {
+  version: 1,
+  createdAt: "2026-01-01T00:00:00.000Z",
+  weights: { compliance: 35, accidents: 30, ontime: 15, reliability: 10, behaviour: 10 },
+  bands: { good: 85, watch: 70 },
+  rules: {
+    csa_violation: { id: "csa_violation", label: "CSA violation", category: "compliance", points: -1, expiresMonths: 24 },
+    oos_violation: { id: "oos_violation", label: "Out-of-service", category: "compliance", points: -15, expiresMonths: 24 },
+    clean_inspection: { id: "clean_inspection", label: "Clean inspection", category: "compliance", points: 3, expiresMonths: 12 },
+    preventable_accident: { id: "preventable_accident", label: "Preventable accident", category: "accidents", points: -20, expiresMonths: 36 },
+    accident_injury_towaway: { id: "accident_injury_towaway", label: "Injury / towaway", category: "accidents", points: -10, expiresMonths: 36 },
+    late_delivery: { id: "late_delivery", label: "Late delivery", category: "ontime", points: -3, expiresMonths: 12 },
+    refused_load: { id: "refused_load", label: "Refused / no-show", category: "reliability", points: -4, expiresMonths: 12 },
+    mvr_major: { id: "mvr_major", label: "MVR major", category: "reliability", points: -10, expiresMonths: 36 },
+    mvr_minor: { id: "mvr_minor", label: "MVR minor", category: "reliability", points: -3, expiresMonths: 24 },
+    severe_speeding: { id: "severe_speeding", label: "Severe speeding", category: "behaviour", points: -2, expiresMonths: 6 },
+    phone_seatbelt: { id: "phone_seatbelt", label: "Phone / seatbelt", category: "behaviour", points: -5, expiresMonths: 12 },
+    harsh_braking: { id: "harsh_braking", label: "Harsh brake / follow", category: "behaviour", points: -1, expiresMonths: 6 },
+  },
+  truckFaultCodes: DEFAULT_TRUCK_FAULT_CODES,
+  patterns: {
+    stateHotSpot: { windowDays: 90, minEvents: 5, minDrivers: 3, rateMultiple: 2 },
+    truckRepeat: { windowDays: 90, minEvents: 3, minDrivers: 2 },
+    driverRepeat: { windowDays: 365, minEvents: 2 },
+    fleetTrend: { recentDays: 30, baselineDays: 90, minIncreasePct: 50, minEvents: 4 },
+    behaviorSpike: { windowDays: 14, multiple: 2, minMiles: 1000 },
+    scoreDrop: { windowDays: 30, minDrop: 10 },
+    csaLine: { margin: 5 },
+    alertStep: 3,
+    cooldownDays: 14,
+  },
+  minDays: 30,
+  minLoads: 10,
+};
+
+export function validateWeights(w: Record<Category, number>): string | null {
+  const total = Object.values(w).reduce((a, b) => a + b, 0);
+  if (Object.values(w).some((v) => v < 0 || !Number.isFinite(v))) return "Weights must be ≥ 0";
+  return total === 100 ? null : `Weights total ${total}, must be 100`;
+}
+
+/** Fairness rule 10: every change produces a new version; the old one is untouched. */
+export function newRuleVersion(prev: RuleSet, change: Partial<Omit<RuleSet, "version" | "createdAt">>, at: string): RuleSet {
+  const next: RuleSet = structuredClone({ ...prev, ...change, version: prev.version + 1, createdAt: at });
+  const err = validateWeights(next.weights);
+  if (err) throw new Error(err);
+  return next;
+}
