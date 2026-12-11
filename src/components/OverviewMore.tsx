@@ -93,7 +93,7 @@ export function OverviewMore({ model, company, allowed }: { model: Model; compan
       </Card>
 
       <div className="grid gap-5 lg:grid-cols-2">
-        <Card title="This month · band changes">
+        <Card title="This month · band changes" right={<Link href="/monthly" className="text-xs font-semibold text-sky-700">Monthly →</Link>}>
           <div className="grid grid-cols-2 gap-2">{([["Good", "Watch", "var(--watch)"], ["Watch", "Act", "var(--act)"], ["Watch", "Good", "var(--good)"], ["Act", "Watch", "var(--watch)"]] as const).map(([a, b, c]) => (
             <div key={a + b} className="rounded-xl bg-slate-50 p-3"><div className="num text-2xl font-bold" style={{ color: c }}>{moved(a, b).length}</div><div className="text-xs text-slate-500">{a} → {b}</div></div>
           ))}</div>

@@ -8,6 +8,8 @@ const ITEMS = [
   { href: "/alerts", label: "Alerts", icon: "⚑", badge: true },
   { href: "/patterns", label: "Patterns", icon: "◈" },
   { href: "/drivers", label: "Drivers", icon: "👤" },
+  { href: "/monthly", label: "Monthly", icon: "▤" },
+  { href: "/companies", label: "Companies", icon: "🏢" },
   { href: "/codes", label: "Codes", icon: "§" },
   { href: "/review", label: "Review queue", icon: "⚖" },
   { href: "/add-driver", label: "Add driver", icon: "＋" },
