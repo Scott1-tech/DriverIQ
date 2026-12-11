@@ -52,7 +52,7 @@ export async function logRun(run: { source: string; company_id: string; raw_coun
 }
 
 // ── Writes made on behalf of a person (permission already checked by the caller) ──
-export async function applyDecision(eventId: string, companyId: string, userId: string, d: { fault?: string; lateCause?: string; dispute?: string; match?: string; reject?: boolean }) {
+export async function applyDecision(eventId: string, companyId: string, userId: string, d: { fault?: string; lateCause?: string; dispute?: string; match?: string; reject?: boolean; caseNumber?: string }) {
   const sb = db();
   const { data: ev, error } = await sb.from("events").select("id, occurred_at, attributes").eq("id", eventId).eq("company_id", companyId).single();
   if (error || !ev) throw new Error("Event not found");
@@ -60,7 +60,7 @@ export async function applyDecision(eventId: string, companyId: string, userId: 
   const patch: Record<string, unknown> = {};
   if (d.fault) { attributes.fault = d.fault; await sb.from("fault_decisions").insert({ company_id: companyId, event_id: eventId, fault: d.fault, decided_by: userId }); }
   if (d.lateCause) { attributes.lateCause = d.lateCause; await sb.from("late_causes").insert({ company_id: companyId, event_id: eventId, cause: d.lateCause, decided_by: userId }); }
-  if (d.dispute) { attributes.dispute = d.dispute; await sb.from("disputes").insert({ company_id: companyId, event_id: eventId, kind: "dataqs", status: d.dispute, closed_at: d.dispute === "open" ? null : new Date().toISOString() }); if (d.dispute === "won") patch.status = "voided"; }
+  if (d.dispute) { attributes.dispute = d.dispute; await sb.from("disputes").insert({ company_id: companyId, event_id: eventId, kind: "dataqs", case_number: d.caseNumber ?? null, status: d.dispute, closed_at: d.dispute === "open" ? null : new Date().toISOString() }); if (d.dispute === "won") patch.status = "voided"; }
   if (d.match) Object.assign(patch, { driver_id: d.match, status: "verified", match_method: "person", match_confidence: 1 });
   if (d.reject) patch.status = "voided";
   const { error: e2 } = await sb.from("events").update({ ...patch, attributes }).eq("id", eventId).eq("occurred_at", ev.occurred_at);
@@ -86,3 +86,24 @@ export async function driverCompany(driverId: string): Promise<string | null> {
   return data?.company_id ?? null;
 }
 export function serviceDb() { return db(); }
+
+export async function uploadDocument(file: File, meta: { companyId: string; driverId?: string; kind: string; expiresOn?: string; reportNumber?: string; reportDate?: string; violationCodes?: string[] }, userId: string) {
+  const sb = db();
+  const path = `${meta.companyId}/${meta.driverId ?? "fleet"}/${Date.now()}-${file.name.replace(/[^\w.-]/g, "_")}`;
+  const { error: upErr } = await sb.storage.from("documents").upload(path, file, { contentType: file.type, upsert: false });
+  if (upErr) throw upErr;
+  const { error } = await sb.from("documents").insert({ company_id: meta.companyId, driver_id: meta.driverId ?? null, kind: meta.kind, storage_path: path, file_name: file.name,
+    expires_on: meta.expiresOn || null, report_number: meta.reportNumber || null, report_date: meta.reportDate || null, violation_codes: meta.violationCodes?.length ? meta.violationCodes : null, uploaded_by: userId });
+  if (error) throw error;
+  if (meta.kind === "cdl" && meta.expiresOn && meta.driverId) await sb.from("drivers").update({ cdl_expires: meta.expiresOn }).eq("id", meta.driverId);
+  if (meta.kind === "medical_card" && meta.expiresOn && meta.driverId) await sb.from("drivers").update({ med_expires: meta.expiresOn }).eq("id", meta.driverId);
+  return path;
+}
+export async function signedUrl(path: string) {
+  const { data } = await db().storage.from("documents").createSignedUrl(path, 300);
+  return data?.signedUrl ?? null;
+}
+export async function saveCsaSnapshots(companyId: string, rows: { basic: string; percentile: number | null; threshold: number | null; measure: number | null; runDate: string }[], userId: string) {
+  const { error } = await db().from("csa_snapshots").upsert(rows.map((r) => ({ company_id: companyId, basic: r.basic, run_date: r.runDate, percentile: r.percentile, threshold: r.threshold, measure: r.measure, uploaded_by: userId })));
+  if (error) throw error;
+}

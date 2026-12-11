@@ -87,7 +87,6 @@ How the app treats MVR records:
 
 These follow the same pattern:
 - **Samsara:** an API token with read scopes for Safety Events & Scores, Assignments, IFTA, and Camera Media.
-- **Claims sheet:** a Google service account email that has been given read access to the insurance sheet.
 - **Documents:** upload inside DriverIQ.
 
 ## 7. Vercel plan
@@ -132,10 +131,20 @@ Once `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_ANON_KEY` are set, the
 
 The Samsara webhook goes in Samsara → Settings → Webhooks → add `https://<app>/api/webhooks/samsara`. Copy the secret it shows into `SAMSARA_WEBHOOK_SECRET`.
 
-## 11. Alerts by email and SMS
-- **Email (Resend):** create an account, verify your sending domain, then set `RESEND_API_KEY` and `ALERT_FROM_EMAIL`.
-- **SMS (Twilio):** buy a number and complete **A2P 10DLC** registration. Carriers block business texts without it, and approval takes about 1–3 weeks. Create a Messaging Service, then set `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN` and `TWILIO_MESSAGING_SERVICE_SID`.
-- **Who gets what:** one `notification_prefs` row per person, company and urgency. Set the channels, the email and phone to send to, the time zone, and whether the person is the manager who receives escalations.
-- **Delivery log:** every send, failure and escalation is recorded in `alert_deliveries`. Each message is sent only once.
+## 11. Notifications: in the app only
+- No email, SMS or push. Every alert appears on the Alerts page, with a red count badge in the menu. Open screens refresh every 60 s.
+- ACT NOW alerts nobody marks done within 24 h get an **Escalated** tag and are recorded for the company's managers. A manager is anyone with the admin role, or anyone marked `is_manager` in `notification_prefs`.
+- Every in-app delivery and escalation is recorded in `alert_deliveries`.
 
-The full list of settings is in `.env.example`.
+## 12. Claims (from DataTruck)
+Claims are entered in DataTruck, so DriverIQ pulls them through the DataTruck connection along with loads.
+- Each claim becomes an accident event with fault **Pending**, unless DataTruck already records preventable or non-preventable.
+- The safety manager decides fault in Review queue → Accident fault. Only Preventable counts.
+- Ask DataTruck support for the claims endpoint and its field names. If the path isn't `/claims`, set it in `DATATRUCK_PATH_CLAIMS`.
+
+## 13. Documents, DataQs and FMCSA Portal file
+- **Documents:** Driver → Documents tab, upload a CDL, medical card, MVR, inspection report or signed coaching form. Enter the key fields (expiry date, report #, report date, violation codes).
+  - Files go to the private Supabase Storage bucket `documents`.
+  - A CDL or medical card expiry date entered here updates the driver's expiry alerts.
+- **DataQs:** open a violation's proof page and enter the case #. Its points freeze at zero until the dispute is decided in Review queue → Open disputes.
+- **FMCSA Portal file:** on the Connections page, upload each company's monthly SMS results CSV. Those percentiles fill the CSA panel wherever FMCSA hides them from public tools.

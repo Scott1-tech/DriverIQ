@@ -56,10 +56,12 @@ export default async function Settings() {
             <Card title="Alert thresholds"><PatternPreview hot={rs.patterns.stateHotSpot.minEvents} truck={rs.patterns.truckRepeat.minEvents} driver={rs.patterns.driverRepeat.minEvents} />
               <label className="mt-2 grid grid-cols-[1fr_80px] items-center gap-3 text-sm">Re-alert step<input name="pt_step" type="number" defaultValue={rs.patterns.alertStep} className="input num" /></label>
             </Card>
-            <Card title="Who gets which alert">
-              <table className="t"><thead><tr><th></th><th>App</th><th>Email</th><th>SMS</th></tr></thead><tbody>
-                {[["ACT NOW", true, false, true], ["THIS WEEK", true, true, false], ["Digest 07:00", false, true, false]].map(([l, ...ch]) => <tr key={String(l)}><td className="font-medium">{l}</td>{ch.map((c, i) => <td key={i}><input type="checkbox" defaultChecked={Boolean(c)} /></td>)}</tr>)}
-              </tbody></table>
+            <Card title="Notifications">
+              <ul className="space-y-2 text-sm">
+                <li className="flex items-center gap-2"><span className="pill bg-green-50 text-[var(--good)]">IN-APP</span>All alerts · red badge · live refresh</li>
+                <li className="flex items-center gap-2"><span className="pill bg-red-50 text-[var(--act)]">24 H</span>ACT NOW untouched → Escalated to manager</li>
+                <li className="flex items-center gap-2"><span className="pill bg-slate-100 text-slate-500">OFF</span>Email · SMS · push</li>
+              </ul>
             </Card>
           </div>
           <div className="sticky bottom-4 flex justify-end"><button className="btn shadow-lg">Save → new version, re-score all</button></div>

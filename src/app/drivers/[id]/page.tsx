@@ -1,7 +1,8 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { load } from "@/data/session";
-import { addNote } from "../../actions";
+import { addNote, uploadDocument } from "../../actions";
+import { liveDocuments } from "@/data/documents";
 import { Avatar, Card, Chip, Pill, Ring, Tile, Trend, BAND_COLOR, bandFor } from "@/components/ui";
 import { CATEGORIES, CATEGORY_LABEL, type DIQEvent } from "@/domain/types";
 
@@ -12,7 +13,7 @@ const dotKind = (e: DIQEvent, counted: boolean) => (!counted && e.type !== "insp
 export default async function Profile({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ tab?: string; range?: string }> }) {
   const { id } = await params;
   const { tab = "score", range = "all" } = await searchParams;
-  const { model, state } = await load();
+  const { model, state, live } = await load();
   const AS_OF = model.asOf;
   const d = model.drivers.find((x) => x.id === id);
   if (!d) notFound();
@@ -137,7 +138,7 @@ export default async function Profile({ params, searchParams }: { params: Promis
             <form action={addNote.bind(null, d.id)} className="mb-4 flex flex-wrap items-center gap-2">
               <input name="topic" required placeholder="Topic" className="input max-w-xs" />
               <label className="flex items-center gap-1 text-sm"><input type="checkbox" name="signed" /> Signed form</label>
-              <input type="file" accept="application/pdf,image/*" className="text-sm" aria-label="Signed form" />
+              <a href={tabHref("documents")} className="text-xs font-semibold text-sky-700">Upload signed form →</a>
               <button className="btn">Log coaching</button>
             </form>
           )}
@@ -152,10 +153,24 @@ export default async function Profile({ params, searchParams }: { params: Promis
       {tab === "documents" && (
         <Card title="Documents">
           <ul className="divide-y divide-slate-100">
-            {[["CDL", d.cdlExpires], ["Medical card", d.medExpires], ["MVR", new Date(Date.parse(AS_OF) + 200 * DAY).toISOString().slice(0, 10)]].map(([n, x]) => { const days = daysTo(x); return (
-              <li key={n} className="flex items-center gap-3 py-3"><span className="text-xl">📄</span><span className="flex-1 font-medium">{n}</span><span className="num text-sm text-slate-500">{x}</span><span className={`pill ${days <= 30 ? "bg-red-50 text-[var(--act)]" : "bg-green-50 text-[var(--good)]"}`}>{days}d</span></li>
+            {[["CDL", d.cdlExpires], ["Medical card", d.medExpires]].map(([n, x]) => { const days = daysTo(x); return (
+              <li key={n} className="flex items-center gap-3 py-3"><span className="text-xl">🪪</span><span className="flex-1 font-medium">{n}</span><span className="num text-sm text-slate-500">{x}</span><span className={`pill ${days <= 30 ? "bg-red-50 text-[var(--act)]" : "bg-green-50 text-[var(--good)]"}`}>{days}d</span></li>
             ); })}
+            {(await liveDocuments(d.id)).map((doc) => (
+              <li key={doc.id} className="flex items-center gap-3 py-3"><span className="text-xl">📄</span><span className="flex-1"><span className="font-medium">{doc.kind.replace("_", " ")}</span> <span className="text-xs text-slate-400">{doc.file_name}{doc.report_number ? ` · #${doc.report_number}` : ""}</span></span>
+                {doc.expires_on && <span className="num text-sm text-slate-500">{doc.expires_on}</span>}{doc.url && <a href={doc.url} className="text-xs font-semibold text-sky-700">Open</a>}</li>
+            ))}
           </ul>
+          {state.role === "admin" || state.role === "safety_manager" ? (live ? (
+            <form action={uploadDocument.bind(null, d.id)} className="mt-4 grid gap-2 rounded-xl bg-slate-50 p-3 sm:grid-cols-3">
+              <select name="kind" className="input">{[["cdl", "CDL"], ["medical_card", "Medical card"], ["mvr", "MVR"], ["inspection_report", "Inspection report"], ["coaching_form", "Signed coaching form"], ["other", "Other"]].map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select>
+              <label className="text-xs text-slate-500">Expires<input name="expires" type="date" className="input" /></label>
+              <input type="file" name="file" required accept="application/pdf,image/*" className="text-sm" />
+              <input name="report_number" placeholder="Report #" className="input" />
+              <label className="text-xs text-slate-500">Report date<input name="report_date" type="date" className="input" /></label>
+              <input name="codes" placeholder="Violation codes, comma" className="input" />
+              <button className="btn sm:col-span-3">Upload</button>
+            </form>) : <div className="mt-4 text-xs text-slate-400">Uploads turn on with Supabase</div>) : null}
         </Card>
       )}
     </div>

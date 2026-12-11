@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { normalizeBasics, normalizeViolation } from "./fmcsa";
-import { normalizeLoad, authHeaders } from "./datatruck";
+import { normalizeLoad, normalizeClaim, authHeaders, datatruck } from "./datatruck";
 import { normalizeMvr } from "./sambasafety";
 import { getJson, redact } from "./http";
 import { CARRIERS } from "@/domain/companies";
@@ -72,5 +72,18 @@ describe("Samsara", () => {
     const [p] = normalizeSafetyEvent("PTG", { id: "2", time: "2026-10-01T00:00:00Z", behaviorLabels: [{ label: "Mobile Usage" }] });
     expect(p.attributes).toMatchObject({ behavior: "phone", reviewerConfirmed: false });
     expect(normalizeSafetyEvent("PTG", { id: "3", time: "2026-10-01T00:00:00Z", behaviorLabels: [{ label: "Other" }] })).toHaveLength(0);
+  });
+});
+
+describe("DataTruck claims", () => {
+  it("claim → accident, fault pending until a person decides", () => {
+    const [e] = normalizeClaim("PTG", { id: 5, claim_number: "C-88", driver_id: 77, incident_date: "2026-09-01", towaway: true });
+    expect(e).toMatchObject({ type: "accident", externalRef: "CLM-C-88", attributes: { fault: "pending", towaway: true } });
+    expect(normalizeClaim("PTG", { id: 6, date: "2026-09-01", preventable: true })[0].attributes.fault).toBe("preventable");
+    expect(normalizeClaim("PTG", { id: 7 })).toHaveLength(0);
+  });
+  it("routes by resource kind", () => {
+    const raw = { source: "datatruck" as const, externalId: "claims:5", companyId: "PTG" as const, fetchedAt: "", payload: { kind: "claims", id: 5, date: "2026-09-01" } };
+    expect(datatruck.normalize(raw)[0].type).toBe("accident");
   });
 });

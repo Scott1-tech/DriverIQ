@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { isOverdue } from "@/domain/notify";
 import { load } from "@/data/session";
 import { markDone } from "../actions";
 import { Chip, Squares, BAND_COLOR, bandFor } from "@/components/ui";
@@ -29,6 +30,7 @@ export default async function Alerts({ searchParams }: { searchParams: Promise<{
             <div className="flex items-start gap-2">
               <span className="text-xl" aria-hidden>{ICON[a.kind]}</span>
               <div className="min-w-0 flex-1"><h3 className="truncate font-semibold">{a.title}</h3><div className="text-xs text-slate-500">{ago(a.at, model.asOf)} · {a.source} · {a.companyId}</div></div>
+              {isOverdue({ urgency: a.urgency, createdAt: a.at }, model.asOf) && <span className="pill bg-red-600 text-white">Escalated</span>}
               <span className={`pill ${a.urgency === "act_now" ? "bg-red-50 text-[var(--act)]" : "bg-amber-50 text-[var(--watch)]"}`}>{a.urgency === "act_now" ? "ACT NOW" : "THIS WEEK"}</span>
             </div>
             <div className="flex items-end justify-between gap-3">

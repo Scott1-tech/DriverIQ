@@ -23,10 +23,10 @@ describe("matching chain", () => {
     expect(matchRecord({ source: "fmcsa", unitId: "u1", at: "2026-01-01T12:00:00Z" }, drivers, team).decision).toBe("review");
   });
   it("two fuzzy candidates within 0.05 always go to a person", () => {
-    expect(matchRecord({ source: "claims_sheet", name: "John Carte" }, drivers).decision).toBe("review");
+    expect(matchRecord({ source: "datatruck", name: "John Carte" }, drivers).decision).toBe("review");
   });
   it("weak fuzzy stays unmatched", () => {
-    expect(matchRecord({ source: "claims_sheet", name: "Zed Q" }, drivers).decision).toBe("unmatched");
+    expect(matchRecord({ source: "datatruck", name: "Zed Q" }, drivers).decision).toBe("unmatched");
   });
 });
 

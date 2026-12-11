@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import "./globals.css";
 import { Nav } from "@/components/Nav";
+import { LiveRefresh } from "@/components/LiveRefresh";
 import { load } from "@/data/session";
 import { ROLE_LABEL } from "@/data/state";
 
@@ -16,6 +17,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
       <body className="lg:flex">
         <Nav alertCount={model.alerts.filter((a) => a.urgency === "act_now").length} reviewCount={review} roleLabel={ROLE_LABEL[state.role]} />
         <main className="min-w-0 flex-1 p-4 sm:p-6 lg:p-8">{children}</main>
+        <LiveRefresh />
       </body>
     </html>
   );

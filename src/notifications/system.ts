@@ -10,7 +10,6 @@ import type { AlertLike } from "@/domain/notify";
 
 export const SYSTEM_USER: User = { id: "system", name: "system", memberships: COMPANIES.map((company) => ({ company, role: "admin" as const })) };
 export const authorizedCron = (req: Request) => !!process.env.CRON_SECRET && req.headers.get("authorization") === `Bearer ${process.env.CRON_SECRET}`;
-export const appBase = () => process.env.APP_URL ?? (process.env.VERCEL_PROJECT_PRODUCTION_URL ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}` : "");
 
 /** Recompute alerts from verified data, upsert into `alerts`, return open ones with DB timestamps. */
 export async function refreshAlerts(): Promise<AlertLike[]> {

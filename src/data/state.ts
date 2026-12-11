@@ -10,6 +10,7 @@ export const DecisionSchema = z.object({
   dispute: z.enum(["open", "won", "lost"]).optional(),
   match: z.string().optional(), // driver id confirmed by a person
   reject: z.boolean().optional(),
+  caseNumber: z.string().trim().max(40).optional(),
 });
 export type Decision = z.infer<typeof DecisionSchema>;
 

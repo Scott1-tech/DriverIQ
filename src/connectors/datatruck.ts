@@ -9,7 +9,13 @@ import type { CompanyId } from "@/domain/types";
 import { getJson } from "./http";
 import { type CanonicalEvent, type Connector, type RawRecord, type SyncContext, now } from "./types";
 
-export const DATATRUCK_PATHS = { drivers: "/drivers", trucks: "/trucks", loads: "/loads" } as const;
+/** Override with DATATRUCK_PATH_<NAME> env vars once DataTruck support confirms the real paths. */
+export const DATATRUCK_PATHS = {
+  drivers: process.env.DATATRUCK_PATH_DRIVERS ?? "/drivers",
+  trucks: process.env.DATATRUCK_PATH_TRUCKS ?? "/trucks",
+  loads: process.env.DATATRUCK_PATH_LOADS ?? "/loads",
+  claims: process.env.DATATRUCK_PATH_CLAIMS ?? "/claims",
+};
 
 export function authHeaders(token: string, scheme = "Bearer"): Record<string, string> {
   if (scheme.startsWith("header:")) return { [scheme.slice(7)]: token };
@@ -32,23 +38,48 @@ export function normalizeLoad(company: CompanyId, l: DtLoad): CanonicalEvent[] {
   return out;
 }
 
+interface DtClaim { id: string | number; claim_number?: string; driver_id?: string | number; truck_id?: string | number; date?: string; incident_date?: string;
+  type?: string; injury?: boolean; towaway?: boolean; preventable?: boolean | string | null; fault?: string; state?: string; amount?: number; status?: string }
+
+/** Pure: a DataTruck claim → accident event. Fault stays "pending" unless DataTruck already records a decision; the safety manager decides in the Review queue. */
+export function normalizeClaim(company: CompanyId, c: DtClaim): CanonicalEvent[] {
+  const when = c.incident_date ?? c.date;
+  if (!when) return [];
+  const raw = String(c.fault ?? c.preventable ?? "").toLowerCase();
+  const fault = raw === "true" || raw === "preventable" ? "preventable" : raw === "false" || raw.startsWith("non") ? "non_preventable" : "pending";
+  return [{
+    companyId: company, type: "accident", source: "datatruck", externalRef: `CLM-${c.claim_number ?? c.id}`, occurredAt: new Date(when).toISOString(),
+    state: c.state?.slice(0, 2), status: "unmatched",
+    attributes: { fault, injury: !!c.injury, towaway: !!c.towaway, title: c.towaway ? "Accident · towaway" : c.type ? `Claim · ${c.type}` : "Accident",
+      matchHints: { sourceDriverId: c.driver_id == null ? undefined : String(c.driver_id), unitNumber: c.truck_id == null ? undefined : String(c.truck_id) } },
+  }];
+}
+
 export const datatruck: Connector = {
   source: "datatruck",
   configured: () => !!(process.env.DATATRUCK_API_TOKEN && process.env.DATATRUCK_BASE_URL),
   async *pull(ctx: SyncContext): AsyncIterable<RawRecord> {
     const f = ctx.fetch ?? fetch;
     const h = authHeaders(process.env.DATATRUCK_API_TOKEN!, process.env.DATATRUCK_AUTH_SCHEME);
-    let page = Number(ctx.cursor ?? 1);
-    for (;;) {
-      const qs = new URLSearchParams({ page: String(page), ...(ctx.since ? { updated_since: ctx.since } : {}) });
-      const json = await getJson<{ data?: DtLoad[]; results?: DtLoad[] } | DtLoad[]>(`${process.env.DATATRUCK_BASE_URL}${DATATRUCK_PATHS.loads}?${qs}`, { headers: h }, f);
-      const rows = Array.isArray(json) ? json : json.data ?? json.results ?? [];
-      for (const r of rows) yield { source: "datatruck", externalId: String(r.id), companyId: ctx.companyId, payload: r, fetchedAt: now() };
-      await ctx.saveCursor?.(String(++page));
-      if (!rows.length) return;
+    // Cursor format: "<resource>:<page>" so a resumed run continues where it stopped.
+    const [startRes, startPage] = (ctx.cursor ?? "loads:1").split(":");
+    const resources = ["loads", "claims"] as const;
+    for (const res of resources.slice(Math.max(0, resources.indexOf(startRes as never)))) {
+      let page = res === startRes ? Number(startPage) || 1 : 1;
+      for (;;) {
+        const qs = new URLSearchParams({ page: String(page), ...(ctx.since ? { updated_since: ctx.since } : {}) });
+        const json = await getJson<{ data?: { id: string | number }[]; results?: { id: string | number }[] } | { id: string | number }[]>(`${process.env.DATATRUCK_BASE_URL}${DATATRUCK_PATHS[res]}?${qs}`, { headers: h }, f);
+        const rows = Array.isArray(json) ? json : json.data ?? json.results ?? [];
+        for (const r of rows) yield { source: "datatruck", externalId: `${res}:${r.id}`, companyId: ctx.companyId, payload: { kind: res, ...r }, fetchedAt: now() };
+        await ctx.saveCursor?.(`${res}:${++page}`);
+        if (!rows.length) break;
+      }
     }
   },
-  normalize: (raw) => normalizeLoad(raw.companyId, raw.payload as DtLoad),
+  normalize: (raw) => {
+    const p = raw.payload as { kind?: string };
+    return p.kind === "claims" ? normalizeClaim(raw.companyId, p as DtClaim) : normalizeLoad(raw.companyId, p as DtLoad);
+  },
   async health() {
     if (!this.configured()) return { ok: false, configured: false, detail: "Add DATATRUCK_API_TOKEN + DATATRUCK_BASE_URL", checkedAt: now() };
     try {

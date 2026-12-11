@@ -112,3 +112,37 @@ export async function signOut() {
   const { redirect } = await import("next/navigation");
   redirect("/login");
 }
+
+const KINDS = ["cdl", "medical_card", "mvr", "inspection_report", "coaching_form", "other"] as const;
+export async function uploadDocument(driverId: string, fd: FormData) {
+  const { user, live } = await currentUser();
+  if (!live) throw new Error("Document storage needs Supabase (live mode)");
+  const companyId = (await repo.driverCompany(driverId)) as CompanyId | null;
+  if (!companyId || !can.logCoaching(user, companyId)) throw new Error("Not allowed");
+  const file = fd.get("file");
+  if (!(file instanceof File) || !file.size) throw new Error("Choose a file");
+  if (file.size > 4 * 1024 * 1024) throw new Error("Max 4 MB");
+  if (!/^(application\/pdf|image\/(png|jpe?g|heic))$/.test(file.type)) throw new Error("PDF or image only");
+  const kind = z.enum(KINDS).parse(fd.get("kind"));
+  const opt = (k: string) => { const v = String(fd.get(k) ?? "").trim(); return v || undefined; };
+  await repo.uploadDocument(file, { companyId, driverId, kind, expiresOn: opt("expires"), reportNumber: opt("report_number"), reportDate: opt("report_date"),
+    violationCodes: opt("codes")?.split(",").map((c) => c.trim()).filter(Boolean) }, user.id);
+  revalidatePath(`/drivers/${driverId}`);
+}
+
+export async function uploadCsaCsv(fd: FormData) {
+  const { user, live } = await currentUser();
+  const companyId = z.enum(COMPANIES).parse(fd.get("company"));
+  if (!can.decideFault(user, companyId)) throw new Error("Not allowed");
+  if (!live) throw new Error("Saving needs Supabase (live mode)");
+  const file = fd.get("file");
+  if (!(file instanceof File) || file.size > 1024 * 1024) throw new Error("CSV up to 1 MB");
+  const { parseCsaCsv } = await import("@/domain/csaUpload");
+  await repo.saveCsaSnapshots(companyId, parseCsaCsv(await file.text(), new Date().toISOString()), user.id);
+  revalidatePath("/", "layout");
+}
+
+export async function openDispute(eventId: string, fd: FormData) {
+  const caseNumber = z.string().trim().min(3).max(40).parse(fd.get("case"));
+  await decide(eventId, { dispute: "open", caseNumber });
+}

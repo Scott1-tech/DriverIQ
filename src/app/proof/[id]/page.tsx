@@ -3,10 +3,11 @@ import { notFound } from "next/navigation";
 import { load } from "@/data/session";
 import { evaluateEvent } from "@/domain/scoring";
 import { Card } from "@/components/ui";
+import { openDispute } from "../../actions";
 
 export default async function Proof({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const { model } = await load();
+  const { model, state } = await load();
   const AS_OF = model.asOf;
   const e = model.events.find((x) => x.id === id);
   if (!e) notFound();
@@ -22,6 +23,14 @@ export default async function Proof({ params }: { params: Promise<{ id: string }
         </dl>
         <pre className="mt-4 overflow-x-auto rounded-xl bg-slate-50 p-3 text-xs">{JSON.stringify(e.attributes, null, 2)}</pre>
       </Card>
+      {e.type === "violation" && !e.attributes.dispute && state.role !== "viewer" && state.role !== "dispatcher" && (
+        <Card title="Open DataQs dispute">
+          <form action={openDispute.bind(null, e.id)} className="flex flex-wrap gap-2">
+            <input name="case" required minLength={3} placeholder="DataQs case #" className="input max-w-xs" />
+            <button className="btn">Freeze points</button>
+          </form>
+        </Card>
+      )}
       <Card title="Ledger">
         {lines.map((l) => <div key={l.ruleId} className="flex items-center gap-3 py-1 text-sm"><span className="flex-1">{l.reason}</span><span className="text-xs text-slate-400">{l.ruleId} · v{l.ruleVersion}</span><b className={l.counted ? "text-[var(--act)]" : "text-slate-400"}>{l.counted ? `${l.points} → ${l.target}` : "not counted"}</b></div>)}
       </Card>
