@@ -1,13 +1,14 @@
 import "server-only";
 import { cookies } from "next/headers";
 import { createServerClient } from "@supabase/ssr";
+import { SB_ANON, SB_URL } from "./env";
 
-export const authConfigured = () => !!(process.env.NEXT_PUBLIC_SUPABASE_URL && process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY);
+export const authConfigured = () => !!(SB_URL() && SB_ANON());
 
 /** Per-request client acting as the signed-in user (RLS applies). */
 export async function userClient() {
   const jar = await cookies();
-  return createServerClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!, {
+  return createServerClient(SB_URL()!, SB_ANON()!, {
     cookies: {
       getAll: () => jar.getAll(),
       setAll: (list) => { try { list.forEach(({ name, value, options }) => jar.set(name, value, options)); } catch { /* called from a Server Component */ } },

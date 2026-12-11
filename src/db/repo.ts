@@ -2,13 +2,14 @@ import "server-only";
 import { createHash } from "node:crypto";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import type { CanonicalEvent, RawRecord } from "@/connectors/types";
+import { SB_SERVICE, SB_URL } from "@/lib/env";
 
 /** Server-only writer for connectors. Uses the service role (bypasses RLS) — never import in client code. */
 let client: SupabaseClient | null = null;
-export const dbConfigured = () => !!(process.env.SUPABASE_URL && process.env.SUPABASE_SERVICE_ROLE_KEY);
+export const dbConfigured = () => !!(SB_URL() && SB_SERVICE());
 function db() {
   if (!dbConfigured()) throw new Error("Supabase not configured");
-  return (client ??= createClient(process.env.SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!, { auth: { persistSession: false } }));
+  return (client ??= createClient(SB_URL()!, SB_SERVICE()!, { auth: { persistSession: false } }));
 }
 export const contentHash = (payload: unknown) => createHash("sha256").update(JSON.stringify(payload)).digest("hex");
 

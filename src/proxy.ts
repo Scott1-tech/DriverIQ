@@ -1,9 +1,10 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { createServerClient } from "@supabase/ssr";
+import { SB_ANON, SB_URL } from "./lib/env";
 
 /** Refreshes the Supabase session and sends signed-out users to /login. Demo mode (no Supabase) passes through. */
 export async function proxy(req: NextRequest) {
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL, key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+  const url = SB_URL(), key = SB_ANON();
   if (!url || !key) return NextResponse.next();
   let res = NextResponse.next({ request: req });
   const sb = createServerClient(url, key, {
