@@ -1,13 +1,13 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { load } from "@/data/session";
+import { loadPageContext } from "@/data/session";
 import { evaluateEvent } from "@/domain/scoring";
 import { Card } from "@/components/ui";
 import { openDispute } from "../../actions";
 
 export default async function Proof({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const { model, state } = await load();
+  const { model, state } = await loadPageContext();
   const AS_OF = model.asOf;
   const e = model.events.find((x) => x.id === id);
   if (!e) notFound();
@@ -25,7 +25,7 @@ export default async function Proof({ params }: { params: Promise<{ id: string }
       </Card>
       {e.type === "violation" && !e.attributes.dispute && state.role !== "viewer" && state.role !== "dispatcher" && (
         <Card title="Open DataQs dispute">
-          <form action={openDispute.bind(null, e.id)} className="flex flex-wrap gap-2">
+          <form action={openDispute.bind(null, { eventId: e.id })} className="flex flex-wrap gap-2">
             <input name="case" required minLength={3} placeholder="DataQs case #" className="input max-w-xs" />
             <button className="btn">Freeze points</button>
           </form>

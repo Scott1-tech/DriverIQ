@@ -24,7 +24,7 @@ export function PatternPreview({ hot, truck, driver }: { hot: number; truck: num
   const [v, setV] = useState({ hot, truck, driver });
   const [n, setN] = useState<number | null>(null);
   const [pending, start] = useTransition();
-  useEffect(() => { start(async () => setN(await previewThresholds(v.hot, v.truck, v.driver))); }, [v]);
+  useEffect(() => { start(async () => setN(await previewThresholds({ stateHotSpot: v.hot, truckRepeat: v.truck, driverRepeat: v.driver }))); }, [v]);
   return (
     <div className="space-y-2">
       {([["hot", "pt_hot_min", "State hot spot · min events"], ["truck", "pt_truck_min", "Truck repeat · min events"], ["driver", "pt_driver_min", "Driver repeat · min events"]] as const).map(([k, name, label]) => (

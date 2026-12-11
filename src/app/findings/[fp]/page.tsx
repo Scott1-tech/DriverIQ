@@ -1,16 +1,17 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { load } from "@/data/session";
+import { loadPageContext } from "@/data/session";
 import { codeInfo } from "@/data/seed";
 import { Card } from "@/components/ui";
 import { createTask, setFindingState } from "../../actions";
+import type { TaskKind } from "@/domain/tasks";
 import type { CompanyId } from "@/domain/types";
 
 const ACTION: Record<string, [string, string]> = { state_hot_spot: ["warn_drivers", "Warn drivers"], truck_repeat: ["work_order", "Open work order"], driver_repeat: ["coaching", "Coaching task"], fleet_trend: ["toolbox_talk", "Toolbox talk"], behavior_spike: ["coaching_video", "Coach with video"], score_drop: ["review", "Open review"], csa_line: ["safety_plan", "Safety plan"] };
 
 export default async function FindingPage({ params }: { params: Promise<{ fp: string }> }) {
   const fp = decodeURIComponent((await params).fp);
-  const { model, state } = await load();
+  const { model, state } = await loadPageContext();
   const f = model.allFindings.find((x) => x.fingerprint === fp);
   if (!f) notFound();
   const evs = model.events.filter((e) => f.eventIds.includes(e.id));
@@ -18,7 +19,7 @@ export default async function FindingPage({ params }: { params: Promise<{ fp: st
   const [kind, label] = ACTION[f.kind] ?? ["task", "Create task"];
   const title = `${label} · ${Object.values(f.keys).map((k) => codeInfo(k)?.label ?? k).join(" · ")}`;
   const canAct = state.role === "admin" || state.role === "safety_manager";
-  const btn = (st: string, l: string, notUseful = false) => <form key={l} action={setFindingState.bind(null, fp, company, st, notUseful)}><button className="btn btn-ghost px-3 py-1.5">{l}</button></form>;
+  const btn = (st: string, l: string, notUseful = false) => <form key={l} action={setFindingState.bind(null, { fingerprint: fp, companyId: company, state: st as "open", notUseful })}><button className="btn btn-ghost px-3 py-1.5">{l}</button></form>;
   return (
     <div className="fade mx-auto max-w-5xl space-y-5">
       <Link href="/patterns" className="text-sm text-slate-500">← Patterns</Link>
@@ -26,7 +27,7 @@ export default async function FindingPage({ params }: { params: Promise<{ fp: st
       <div className="flex flex-wrap gap-2"><span className="pill bg-red-50 text-[var(--act)]">{f.count} events</span><span className="pill bg-slate-100">peak {f.peak}</span><span className="pill bg-slate-100">rules v{f.ruleVersion}</span><span className="pill bg-sky-50 text-sky-700">{f.state}</span>{f.notUseful && <span className="pill bg-slate-100">marked not useful</span>}</div>
       {canAct && (
         <div className="flex flex-wrap gap-2">
-          <form action={createTask.bind(null, company, kind, title, fp)}><button className="btn">{label}</button></form>
+          <form action={createTask.bind(null, { companyId: company, kind: kind as TaskKind, title, findingFingerprint: fp })}><button className="btn">{label}</button></form>
           {btn("acknowledged", "Acknowledge")}{btn("snoozed", "Snooze")}{btn("resolved", "Resolve")}{btn("dismissed", "Dismiss")}{btn(f.state, "Not useful", true)}
         </div>
       )}

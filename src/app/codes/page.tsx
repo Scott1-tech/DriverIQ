@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { load } from "@/data/session";
+import { loadPageContext } from "@/data/session";
 import { activeLibrary, searchCodes } from "@/domain/codes";
 import { monthKeys, monthOf, within } from "@/data/stats";
 import { createCoachingSheet } from "../actions";
@@ -9,7 +9,7 @@ const CATS = ["Unsafe Driving", "Hours of Service", "Driver Fitness", "Drugs/Alc
 
 export default async function Codes({ searchParams }: { searchParams: Promise<{ q?: string; cat?: string; code?: string }> }) {
   const { q = "", cat, code } = await searchParams;
-  const { model, state } = await load();
+  const { model, state } = await loadPageContext();
   const viol = model.verified.filter((e) => e.type === "violation");
   const count = (c: string, days: number, offset = 0) => viol.filter((e) => e.code === c && !within(e, model.asOf, offset) && within(e, model.asOf, days + offset)).length;
   const LIB = activeLibrary();
@@ -59,7 +59,7 @@ export default async function Codes({ searchParams }: { searchParams: Promise<{ 
                 <div className="mt-3 grid grid-cols-2 gap-4 text-xs text-slate-400"><div className="border-t pt-1">Driver signature</div><div className="border-t pt-1">Manager signature</div></div>
               </div>
               <div className="flex gap-2">
-                {canCoach && <form action={createCoachingSheet.bind(null, sel.code, null)}><button className="btn">Create coaching sheet</button></form>}
+                {canCoach && <form action={createCoachingSheet.bind(null, { code: sel.code, driverId: null })}><button className="btn">Create coaching sheet</button></form>}
                 {selEv[0] && <Link href={`/inspections/${encodeURIComponent(selEv[0].externalRef)}`} className="btn btn-ghost">See inspections</Link>}
               </div>
             </div>

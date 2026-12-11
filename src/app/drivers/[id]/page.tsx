@@ -1,24 +1,24 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { load } from "@/data/session";
-import { addNote, uploadDocument } from "../../actions";
+import { loadPageContext } from "@/data/session";
+import { addCoachingNote, uploadDocument } from "../../actions";
 import { liveDocuments } from "@/data/documents";
 import { countdown, csaPoints, steps } from "@/domain/csa";
 import { isTruckFault } from "@/domain/scoring";
-import { driverFacts, homeStats, severity, sevBand } from "@/data/stats";
+import { driverFacts, homeStats, severity, severityBand } from "@/data/stats";
 import { codeGroup } from "@/domain/patterns";
 import { requestTermination } from "../../actions";
 import { Avatar, Card, Chip, Pill, Ring, Tile, Trend, BAND_COLOR, bandFor } from "@/components/ui";
-import { CATEGORIES, CATEGORY_LABEL, type DIQEvent } from "@/domain/types";
+import { CATEGORIES, CATEGORY_LABEL, type FleetEvent } from "@/domain/types";
 
 const DAY = 86_400_000;
 const DOT: Record<string, string> = { accident: "var(--act)", violation: "var(--watch)", load: "#7c3aed", inspection: "var(--good)", none: "#cbd5e1" };
-const dotKind = (e: DIQEvent, counted: boolean) => (!counted && e.type !== "inspection" ? "none" : e.type === "accident" ? "accident" : e.type === "violation" ? "violation" : e.type === "load" ? "load" : e.type === "inspection" ? (e.attributes.violationCount ? "none" : "inspection") : "violation");
+const dotKind = (e: FleetEvent, counted: boolean) => (!counted && e.type !== "inspection" ? "none" : e.type === "accident" ? "accident" : e.type === "violation" ? "violation" : e.type === "load" ? "load" : e.type === "inspection" ? (e.attributes.violationCount ? "none" : "inspection") : "violation");
 
 export default async function Profile({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ tab?: string; range?: string }> }) {
   const { id } = await params;
   const { tab = "score", range = "all" } = await searchParams;
-  const { model, state, live } = await load();
+  const { model, state, live } = await loadPageContext();
   const AS_OF = model.asOf;
   const d = model.drivers.find((x) => x.id === id);
   if (!d) notFound();
@@ -37,7 +37,7 @@ export default async function Profile({ params, searchParams }: { params: Promis
   const unit = d.unitId;
   const tabHref = (t: string) => `/drivers/${d.id}?tab=${t}`;
   const per1kLabels: Record<string, string> = { speeding: "Speeding", harsh_brake: "Harsh braking", following: "Following", phone: "Phone use" };
-  const maxPer1k = Math.max(0.01, ...Object.values(d.per1k).flatMap((x) => [x.driver, x.fleet]));
+  const maxPer1k = Math.max(0.01, ...Object.values(d.ratePer1000Miles).flatMap((x) => [x.driver, x.fleet]));
   const daysTo = (iso: string) => Math.ceil((Date.parse(iso) - Date.parse(AS_OF)) / DAY);
 
   return (
@@ -98,7 +98,7 @@ export default async function Profile({ params, searchParams }: { params: Promis
             ); })}
           </Card>
           <Card title="Samsara per 1,000 mi" right={<span className="flex gap-3 text-xs text-slate-500"><span><i className="mr-1 inline-block h-2 w-2 rounded-sm bg-[var(--navy)]" />Driver</span><span><i className="mr-1 inline-block h-2 w-2 rounded-sm bg-slate-300" />Fleet</span></span>}>
-            {Object.entries(d.per1k).map(([b, r]) => (
+            {Object.entries(d.ratePer1000Miles).map(([b, r]) => (
               <div key={b} className="grid grid-cols-[100px_1fr_44px] items-center gap-3 py-1.5">
                 <span className="text-sm">{per1kLabels[b]}</span>
                 <div className="space-y-1"><div className="grow-x h-2.5 rounded-full bg-[var(--navy)]" style={{ width: `${Math.max(2, (r.driver / maxPer1k) * 100)}%` }} /><div className="grow-x h-2.5 rounded-full bg-slate-300" style={{ width: `${Math.max(2, (r.fleet / maxPer1k) * 100)}%` }} /></div>
@@ -157,7 +157,7 @@ export default async function Profile({ params, searchParams }: { params: Promis
             </Card>
             <Card title="Since hire">
               <div className="grid grid-cols-3 gap-2 text-center text-xs">
-                {(["severe", "moderate", "minor"] as const).map((b) => <div key={b} className="rounded-xl bg-slate-50 p-2"><div className={`num text-lg font-bold ${b === "severe" ? "text-[var(--act)]" : ""}`}>{viol.filter((e) => sevBand(severity(e)) === b).length}</div>{b}</div>)}
+                {(["severe", "moderate", "minor"] as const).map((b) => <div key={b} className="rounded-xl bg-slate-50 p-2"><div className={`num text-lg font-bold ${b === "severe" ? "text-[var(--act)]" : ""}`}>{viol.filter((e) => severityBand(severity(e)) === b).length}</div>{b}</div>)}
               </div>
               <table className="t mt-3"><thead><tr><th></th><th className="text-right">Driver</th><th className="text-right">Fleet</th></tr></thead><tbody>
                 <tr><td>Violations / inspection</td><td className="num text-right font-bold">{insp ? (viol.length / insp).toFixed(2) : "–"}</td><td className="num text-right">{fleetViolPerInsp.toFixed(2)}</td></tr>
@@ -183,7 +183,7 @@ export default async function Profile({ params, searchParams }: { params: Promis
             </Card>
             {state.role === "admin" && (
               <Card title="Termination request" right={<span className="text-xs text-slate-400">a score never terminates anyone</span>}>
-                <form action={requestTermination.bind(null, d.id)} className="space-y-2">
+                <form action={requestTermination.bind(null, { driverId: d.id })} className="space-y-2">
                   <textarea name="reason" required minLength={10} placeholder="Written reason (required)" className="input h-20" />
                   <input name="signoff" required placeholder="Sign-off by (second person, name)" className="input" />
                   <button className="btn btn-ghost">Log request</button>
@@ -197,7 +197,7 @@ export default async function Profile({ params, searchParams }: { params: Promis
       {tab === "notes" && (
         <Card title="Notes & coaching">
           {state.role !== "viewer" && state.role !== "dispatcher" && (
-            <form action={addNote.bind(null, d.id)} className="mb-4 flex flex-wrap items-center gap-2">
+            <form action={addCoachingNote.bind(null, { driverId: d.id })} className="mb-4 flex flex-wrap items-center gap-2">
               <input name="topic" required placeholder="Topic" className="input max-w-xs" />
               <label className="flex items-center gap-1 text-sm"><input type="checkbox" name="signed" /> Signed form</label>
               <a href={tabHref("documents")} className="text-xs font-semibold text-sky-700">Upload signed form →</a>
@@ -241,7 +241,7 @@ export default async function Profile({ params, searchParams }: { params: Promis
             ))}
           </ul>
           {state.role === "admin" || state.role === "safety_manager" ? (live ? (
-            <form action={uploadDocument.bind(null, d.id)} className="mt-4 grid gap-2 rounded-xl bg-slate-50 p-3 sm:grid-cols-3">
+            <form action={uploadDocument.bind(null, { driverId: d.id })} className="mt-4 grid gap-2 rounded-xl bg-slate-50 p-3 sm:grid-cols-3">
               <select name="kind" className="input">{[["cdl", "CDL"], ["medical_card", "Medical card"], ["mvr", "MVR"], ["inspection_report", "Inspection report"], ["coaching_form", "Signed coaching form"], ["other", "Other"]].map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select>
               <label className="text-xs text-slate-500">Expires<input name="expires" type="date" className="input" /></label>
               <input type="file" name="file" required accept="application/pdf,image/*" className="text-sm" />

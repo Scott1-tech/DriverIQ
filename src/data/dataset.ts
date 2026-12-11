@@ -1,16 +1,16 @@
 import "server-only";
-import type { DIQEvent } from "@/domain/types";
+import type { FleetEvent } from "@/domain/types";
 import { SEED, type Driver, type HomeTrip, type Note, type Unit, type WorkOrder } from "./seed";
-import { authConfigured, userClient } from "@/lib/supabase";
+import { isAuthConfigured, userClient } from "@/lib/supabase";
 
-export interface Dataset { drivers: Driver[]; units: Unit[]; events: DIQEvent[]; workOrders: WorkOrder[]; notes: Note[]; homeTrips: HomeTrip[]; source: "db" | "sample" }
+export interface Dataset { drivers: Driver[]; units: Unit[]; events: FleetEvent[]; workOrders: WorkOrder[]; notes: Note[]; homeTrips: HomeTrip[]; source: "db" | "sample" }
 export const SAMPLE: Dataset = { ...SEED, source: "sample" };
 
 const initials = (n: string) => n.split(/\s+/).map((p) => p[0] ?? "").join("").slice(0, 2).toUpperCase();
 
 /** Reads everything the signed-in user may see (RLS enforces company limits). Falls back to sample data in demo mode. */
 export async function loadDataset(): Promise<Dataset> {
-  if (!authConfigured()) return SAMPLE;
+  if (!isAuthConfigured()) return SAMPLE;
   return readAll(await userClient());
 }
 

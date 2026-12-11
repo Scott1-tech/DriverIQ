@@ -1,7 +1,7 @@
 /** Month-over-month score movement and its reasons (pure). */
 import { evaluateEvent } from "./scoring";
 import type { RuleSet } from "./rules";
-import type { DIQEvent, LedgerLine } from "./types";
+import type { FleetEvent, IsoDateTime, LedgerLine } from "./types";
 
 export type DropReason = "preventable_accident" | "severe_oos" | "late_loads" | "other_violations" | "samsara" | "other";
 export type GainReason = "aged_out" | "clean_month" | "ruled_not_preventable" | "on_time" | "after_coaching" | "other";
@@ -13,7 +13,8 @@ export interface MoveLine { eventId: string; title: string; delta: number; reaso
 const sum = (ls: LedgerLine[]) => ls.filter((l) => l.counted && l.target === "driver").reduce((s, l) => s + l.points, 0);
 
 /** Per-event change in counted points between two dates, labelled with a reason. */
-export function explainMove(events: DIQEvent[], rs: RuleSet, from: string, to: string, coachedBetween = false): MoveLine[] {
+export function explainMove(events: FleetEvent[], rules: RuleSet, { from, to, coachedBetween = false }: { from: IsoDateTime; to: IsoDateTime; coachedBetween?: boolean }): MoveLine[] {
+  const rs = rules;
   const out: MoveLine[] = [];
   for (const e of events) {
     const lb = Date.parse(e.occurredAt) <= Date.parse(from) ? evaluateEvent(e, rs, { asOf: from }) : [];

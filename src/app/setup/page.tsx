@@ -1,7 +1,7 @@
 import { redirect } from "next/navigation";
 import { z } from "zod";
-import { authConfigured, userClient } from "@/lib/supabase";
-import { dbConfigured } from "@/db/repo";
+import { isAuthConfigured, userClient } from "@/lib/supabase";
+import { isDbConfigured } from "@/db/repo";
 
 export const dynamic = "force-dynamic";
 
@@ -18,8 +18,8 @@ async function runSetup(fd: FormData) {
 
 export default async function Setup({ searchParams }: { searchParams: Promise<{ e?: string }> }) {
   const { e } = await searchParams;
-  const { canBootstrap, setupState } = await import("@/db/bootstrap");
-  const missing = [!authConfigured() && "Supabase URL / publishable key", !dbConfigured() && "Supabase secret (service role) key", !canBootstrap() && "POSTGRES_URL"].filter(Boolean);
+  const { isBootstrapConfigured, setupState } = await import("@/db/bootstrap");
+  const missing = [!isAuthConfigured() && "Supabase URL / publishable key", !isDbConfigured() && "Supabase secret (service role) key", !isBootstrapConfigured() && "POSTGRES_URL"].filter(Boolean);
   let done = false, err = e;
   if (!missing.length) { try { done = (await setupState()).hasAdmin; } catch (x) { err = (x as Error).message; } }
   if (done) redirect("/login");

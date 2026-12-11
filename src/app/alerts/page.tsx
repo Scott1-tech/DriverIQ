@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { isOverdue } from "@/domain/notify";
-import { load } from "@/data/session";
-import { markDone } from "../actions";
+import { loadPageContext } from "@/data/session";
+import { markAlertDone } from "../actions";
 import { Chip, Squares, BAND_COLOR, bandFor } from "@/components/ui";
 
 const ICON = { driver: "👤", truck: "🚚", state: "📍", license: "🪪" } as const;
@@ -9,7 +9,7 @@ const ago = (iso: string, AS_OF: string) => { const d = Math.round((Date.parse(A
 
 export default async function Alerts({ searchParams }: { searchParams: Promise<{ k?: string }> }) {
   const { k } = await searchParams;
-  const { model, state } = await load();
+  const { model, state } = await loadPageContext();
   const all = model.alerts;
   const shown = k ? all.filter((a) => a.kind === k) : all;
   const n = (x?: string) => (x ? all.filter((a) => a.kind === x).length : all.length);
@@ -42,7 +42,7 @@ export default async function Alerts({ searchParams }: { searchParams: Promise<{
             </div>
             <div className="mt-auto flex gap-2">
               <Link href={a.href} className="btn flex-1">{a.action}</Link>
-              {state.role !== "viewer" && <form action={markDone.bind(null, a.id)}><button className="btn btn-ghost" aria-label="Mark done">✓ Done</button></form>}
+              {state.role !== "viewer" && <form action={markAlertDone.bind(null, { alertId: a.id })}><button className="btn btn-ghost" aria-label="Mark done">✓ Done</button></form>}
             </div>
           </article>
         ))}

@@ -6,9 +6,9 @@ import { SB_SERVICE, SB_URL } from "@/lib/env";
 
 /** Server-only writer for connectors. Uses the service role (bypasses RLS) — never import in client code. */
 let client: SupabaseClient | null = null;
-export const dbConfigured = () => !!(SB_URL() && SB_SERVICE());
+export const isDbConfigured = () => !!(SB_URL() && SB_SERVICE());
 function db() {
-  if (!dbConfigured()) throw new Error("Supabase not configured");
+  if (!isDbConfigured()) throw new Error("Supabase not configured");
   return (client ??= createClient(SB_URL()!, SB_SERVICE()!, { auth: { persistSession: false } }));
 }
 export const contentHash = (payload: unknown) => createHash("sha256").update(JSON.stringify(payload)).digest("hex");
@@ -48,24 +48,39 @@ export async function upsertEvents(r: RawRecord, hash: string, events: Canonical
   return rows.length;
 }
 
-export async function logRun(run: { source: string; company_id: string; raw_count: number; event_count: number; quarantined: number; error?: string }) {
-  await db().from("sync_runs").insert({ ...run, finished_at: new Date().toISOString() });
+export async function logRun(run: { source: string; companyId: string; rawCount: number; eventCount: number; quarantined: number; error?: string }) {
+  await db().from("sync_runs").insert({ source: run.source, company_id: run.companyId, raw_count: run.rawCount, event_count: run.eventCount, quarantined: run.quarantined, error: run.error ?? null, finished_at: new Date().toISOString() });
 }
 
 // ── Writes made on behalf of a person (permission already checked by the caller) ──
-export async function applyDecision(eventId: string, companyId: string, userId: string, d: { fault?: string; lateCause?: string; dispute?: string; match?: string; reject?: boolean; caseNumber?: string }) {
+/** Applies one change to an event row (attributes merged, columns patched). */
+async function patchEvent(eventId: string, companyId: string, change: { attributes?: Record<string, unknown>; columns?: Record<string, unknown> }) {
   const sb = db();
   const { data: ev, error } = await sb.from("events").select("id, occurred_at, attributes").eq("id", eventId).eq("company_id", companyId).single();
   if (error || !ev) throw new Error("Event not found");
-  const attributes = { ...ev.attributes };
-  const patch: Record<string, unknown> = {};
-  if (d.fault) { attributes.fault = d.fault; await sb.from("fault_decisions").insert({ company_id: companyId, event_id: eventId, fault: d.fault, decided_by: userId }); }
-  if (d.lateCause) { attributes.lateCause = d.lateCause; await sb.from("late_causes").insert({ company_id: companyId, event_id: eventId, cause: d.lateCause, decided_by: userId }); }
-  if (d.dispute) { attributes.dispute = d.dispute; await sb.from("disputes").insert({ company_id: companyId, event_id: eventId, kind: "dataqs", case_number: d.caseNumber ?? null, status: d.dispute, closed_at: d.dispute === "open" ? null : new Date().toISOString() }); if (d.dispute === "won") patch.status = "voided"; }
-  if (d.match) Object.assign(patch, { driver_id: d.match, status: "verified", match_method: "person", match_confidence: 1 });
-  if (d.reject) patch.status = "voided";
-  const { error: e2 } = await sb.from("events").update({ ...patch, attributes }).eq("id", eventId).eq("occurred_at", ev.occurred_at);
+  const { error: e2 } = await sb.from("events").update({ ...change.columns, attributes: { ...ev.attributes, ...change.attributes } }).eq("id", eventId).eq("occurred_at", ev.occurred_at);
   if (e2) throw e2;
+}
+export async function recordAccidentFault(input: { eventId: string; companyId: string; userId: string; fault: string }) {
+  const { error } = await db().from("fault_decisions").insert({ company_id: input.companyId, event_id: input.eventId, fault: input.fault, decided_by: input.userId });
+  if (error) throw error;
+  await patchEvent(input.eventId, input.companyId, { attributes: { fault: input.fault } });
+}
+export async function recordLateCause(input: { eventId: string; companyId: string; userId: string; cause: string }) {
+  const { error } = await db().from("late_causes").insert({ company_id: input.companyId, event_id: input.eventId, cause: input.cause, decided_by: input.userId });
+  if (error) throw error;
+  await patchEvent(input.eventId, input.companyId, { attributes: { lateCause: input.cause } });
+}
+export async function recordDisputeStatus(input: { eventId: string; companyId: string; status: "open" | "won" | "lost"; caseNumber?: string }) {
+  const { error } = await db().from("disputes").insert({ company_id: input.companyId, event_id: input.eventId, kind: "dataqs", case_number: input.caseNumber ?? null, status: input.status, closed_at: input.status === "open" ? null : new Date().toISOString() });
+  if (error) throw error;
+  await patchEvent(input.eventId, input.companyId, { attributes: { dispute: input.status }, columns: input.status === "won" ? { status: "voided" } : {} });
+}
+export async function recordDriverMatch(input: { eventId: string; companyId: string; driverId: string }) {
+  await patchEvent(input.eventId, input.companyId, { columns: { driver_id: input.driverId, status: "verified", match_method: "person", match_confidence: 1 } });
+}
+export async function recordRejection(input: { eventId: string; companyId: string }) {
+  await patchEvent(input.eventId, input.companyId, { columns: { status: "voided" } });
 }
 export async function insertNote(companyId: string, driverId: string, userId: string, topic: string, signed: boolean) {
   const { error } = await db().from("coaching_notes").insert({ company_id: companyId, driver_id: driverId, topic, signed, created_by: userId });
@@ -128,11 +143,11 @@ export async function saveCoachingSheet(companyId: string, driverId: string | nu
   const { error } = await db().from("coaching_sheets").insert({ company_id: companyId, driver_id: driverId, code, created_by: userId });
   if (error) throw error;
 }
-export async function insertTask(t: { company_id: string; kind: string; title: string; finding?: string; created_by: string }) {
-  const { error } = await db().from("tasks").insert(t); if (error) throw error;
+export async function insertTask(t: { companyId: string; kind: string; title: string; findingFingerprint?: string; createdBy: string }) {
+  const { error } = await db().from("tasks").insert({ company_id: t.companyId, kind: t.kind, title: t.title, finding: t.findingFingerprint ?? null, created_by: t.createdBy }); if (error) throw error;
 }
-export async function insertFindingAction(a: { fingerprint: string; company_id: string; state: string; not_useful: boolean; by_user: string }) {
-  const { error } = await db().from("finding_actions").insert(a); if (error) throw error;
+export async function insertFindingAction(a: { fingerprint: string; companyId: string; state: string; notUseful: boolean; userId: string }) {
+  const { error } = await db().from("finding_actions").insert({ fingerprint: a.fingerprint, company_id: a.companyId, state: a.state, not_useful: a.notUseful, by_user: a.userId }); if (error) throw error;
 }
 export async function auditRow(actor: string, company: string | null, what: string) {
   await db().from("audit_log").insert({ actor: /^[0-9a-f-]{36}$/.test(actor) ? actor : null, company_id: company, table_name: "app", op: "NOTE", row_data: { what } });

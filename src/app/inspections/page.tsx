@@ -1,12 +1,12 @@
 import Link from "next/link";
-import { load } from "@/data/session";
+import { loadPageContext } from "@/data/session";
 import { Card } from "@/components/ui";
 import { normalizeCode } from "@/domain/codes";
 
 /** Inspection lookup by report number, VIN or plate. */
 export default async function InspectionLookup({ searchParams }: { searchParams: Promise<{ q?: string }> }) {
   const { q = "" } = await searchParams;
-  const { model } = await load();
+  const { model } = await loadPageContext();
   const n = normalizeCode(q);
   const units = model.units.filter((u) => n && (normalizeCode(u.vin).includes(n) || normalizeCode(u.plate).includes(n) || u.number === q.trim()));
   const hits = n ? model.events.filter((e) => e.type === "inspection" && (normalizeCode(e.externalRef).includes(n) || units.some((u) => u.id === e.unitId)

@@ -6,7 +6,7 @@ import { serviceDb } from "./repo";
 
 /** Direct Postgres URL the Vercel ↔ Supabase integration adds (non-pooling preferred for DDL). */
 const pgUrl = () => process.env.POSTGRES_URL_NON_POOLING ?? process.env.POSTGRES_URL ?? process.env.DATABASE_URL;
-export const canBootstrap = () => !!pgUrl();
+export const isBootstrapConfigured = () => !!pgUrl();
 
 export async function setupState(): Promise<{ tables: boolean; hasAdmin: boolean }> {
   const sql = postgres(pgUrl()!, { ssl: "require", max: 1, prepare: false });

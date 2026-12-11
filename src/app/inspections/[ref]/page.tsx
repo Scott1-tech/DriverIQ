@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { load } from "@/data/session";
+import { loadPageContext } from "@/data/session";
 import { evaluateEvent, isTruckFault } from "@/domain/scoring";
 import { countdown, csaPoints, steps, basePoints } from "@/domain/csa";
 import { libEntry, severity } from "@/data/stats";
@@ -8,7 +8,7 @@ import { Card, Tile } from "@/components/ui";
 
 export default async function Inspection({ params }: { params: Promise<{ ref: string }> }) {
   const ref = decodeURIComponent((await params).ref);
-  const { model } = await load();
+  const { model } = await loadPageContext();
   const evs = model.events.filter((e) => e.externalRef === ref && (e.type === "inspection" || e.type === "violation"));
   if (!evs.length) notFound();
   const insp = evs.find((e) => e.type === "inspection") ?? evs[0];

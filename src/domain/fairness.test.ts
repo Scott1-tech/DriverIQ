@@ -1,17 +1,17 @@
 import { describe, expect, it } from "vitest";
 import { DEFAULT_RULESET as RS, newRuleVersion, validateWeights } from "./rules";
 import { actionForBand, bandOf, csaTimeWeight, evaluateEvent, harshRatePenalty, scoreDriver, validateTermination } from "./scoring";
-import type { DIQEvent } from "./types";
+import type { FleetEvent } from "./types";
 
 const asOf = "2026-12-01T00:00:00.000Z";
 let n = 0;
-const ev = (p: Partial<DIQEvent>): DIQEvent => ({
+const ev = (p: Partial<FleetEvent>): FleetEvent => ({
   id: `e${++n}`, companyId: "PTG", type: "violation", code: "392.2-SLLS3", source: "fmcsa", externalRef: `INSP-${n}`,
   occurredAt: "2026-10-01T00:00:00.000Z", status: "verified", driverId: "d1", attributes: { severity: 5 }, ...p,
 });
 const driver = { hireDate: "2024-01-01", loadCount: 200, miles: 50_000 };
 const ctx = { asOf };
-const pts = (e: DIQEvent) => evaluateEvent(e, RS, ctx).filter((l) => l.counted).reduce((s, l) => s + l.points, 0);
+const pts = (e: FleetEvent) => evaluateEvent(e, RS, ctx).filter((l) => l.counted).reduce((s, l) => s + l.points, 0);
 
 describe("Rule 1: no proof, no points", () => {
   it("event without a source record never counts", () => {
@@ -63,11 +63,11 @@ describe("Rule 5: truck faults go to the truck", () => {
 
 describe("Rule 6: behaviour mileage-normalised vs fleet", () => {
   it("at or under fleet average costs nothing", () => {
-    expect(harshRatePenalty(10, 10_000, 1, RS)).toBe(0);
+    expect(harshRatePenalty({ harshEvents: 10, miles: 10_000, fleetRatePer1000Miles: 1 }, RS)).toBe(0);
   });
   it("one step per fleet-average over", () => {
-    expect(harshRatePenalty(15, 10_000, 1, RS)).toBe(-1);
-    expect(harshRatePenalty(30, 10_000, 1, RS)).toBe(-3);
+    expect(harshRatePenalty({ harshEvents: 15, miles: 10_000, fleetRatePer1000Miles: 1 }, RS)).toBe(-1);
+    expect(harshRatePenalty({ harshEvents: 30, miles: 10_000, fleetRatePer1000Miles: 1 }, RS)).toBe(-3);
   });
   it("speeding under 10 mph over is ignored; zone counts", () => {
     expect(pts(ev({ type: "safety_event", attributes: { behavior: "speeding", mphOver: 9, durationSec: 600 } }))).toBe(0);
@@ -95,10 +95,10 @@ describe("Rule 8: a score never terminates anyone", () => {
     expect(actionForBand("act")).toBe("review");
   });
   it("termination needs person, written reason and second sign-off", () => {
-    expect(validateTermination({})).toBeTruthy();
-    expect(validateTermination({ actorUserId: "a", reason: "short" })).toBeTruthy();
-    expect(validateTermination({ actorUserId: "a", reason: "Repeated preventable accidents", signedOffBy: "a" })).toBeTruthy();
-    expect(validateTermination({ actorUserId: "a", reason: "Repeated preventable accidents", signedOffBy: "b" })).toBeNull();
+    expect(validateTermination({}).ok).toBe(false);
+    expect(validateTermination({ actorUserId: "a", reason: "short" }).ok).toBe(false);
+    expect(validateTermination({ actorUserId: "a", reason: "Repeated preventable accidents", signedOffBy: "a" }).ok).toBe(false);
+    expect(validateTermination({ actorUserId: "a", reason: "Repeated preventable accidents", signedOffBy: "b" })).toEqual({ ok: true });
   });
 });
 
@@ -128,7 +128,7 @@ describe("Rule 10: versioned rules", () => {
     expect(b.total).not.toBe(a.total);
   });
   it("weights must total 100", () => {
-    expect(validateWeights({ compliance: 50, accidents: 30, ontime: 15, reliability: 10, behaviour: 10 })).toMatch(/115/);
+    expect(validateWeights({ compliance: 50, accidents: 30, ontime: 15, reliability: 10, behaviour: 10 })).toEqual({ ok: false, reason: expect.stringMatching(/115/) });
     expect(() => newRuleVersion(RS, { weights: { ...RS.weights, compliance: 10 } }, asOf)).toThrow();
   });
 });

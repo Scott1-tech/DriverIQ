@@ -1,11 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { DEFAULT_RULESET as RS } from "./rules";
 import { FindingStore, driverRepeats, fingerprint, groupsForEvent, previewFindings, stateHotSpots, truckRepeats, type Candidate } from "./patterns";
-import type { DIQEvent } from "./types";
+import type { FleetEvent } from "./types";
 
 const asOf = "2026-12-01T00:00:00.000Z";
 let n = 0;
-const v = (p: Partial<DIQEvent>): DIQEvent => ({ id: `v${++n}`, companyId: "PTG", type: "violation", code: "395.8E", source: "fmcsa", externalRef: `I${n}`,
+const v = (p: Partial<FleetEvent>): FleetEvent => ({ id: `v${++n}`, companyId: "PTG", type: "violation", code: "395.8E", source: "fmcsa", externalRef: `I${n}`,
   occurredAt: "2026-11-01T00:00:00.000Z", status: "verified", state: "TX", driverId: "d1", attributes: { severity: 5 }, ...p });
 
 describe("pattern rules", () => {

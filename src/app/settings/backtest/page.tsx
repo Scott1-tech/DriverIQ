@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { load } from "@/data/session";
+import { loadPageContext } from "@/data/session";
 import { backtest } from "@/domain/backtest";
 import { Card } from "@/components/ui";
 import { SEED } from "@/data/seed";
@@ -8,7 +8,7 @@ const LABEL: Record<string, string> = { state_hot_spot: "State hot spot", truck_
 
 export default async function Backtest({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
   const sp = await searchParams;
-  const { model, state } = await load();
+  const { model, state } = await loadPageContext();
   if (state.role !== "admin") return <div className="card p-10 text-center text-slate-500">🔒 Admin only</div>;
   const rs = model.rs;
   const n = (k: string, d: number) => (sp[k] && Number.isFinite(Number(sp[k])) ? Math.max(1, Number(sp[k])) : d);

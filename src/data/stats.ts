@@ -3,17 +3,17 @@ import { csaPoints } from "@/domain/csa";
 import { driverTypes, type DriverType } from "@/domain/driverTypes";
 import { isTruckFault } from "@/domain/scoring";
 import { codeGroup } from "@/domain/patterns";
-import type { CompanyId, DIQEvent } from "@/domain/types";
+import type { CompanyId, FleetEvent } from "@/domain/types";
 import { activeLibrary } from "@/domain/codes";
-import type { getModel } from "./model";
+import type { FleetModel } from "./model";
 
-type Model = ReturnType<typeof getModel>;
+type Model = FleetModel;
 const DAY = 86_400_000;
 export const within = (e: { occurredAt: string }, asOf: string, days: number) => { const t = Date.parse(asOf) - Date.parse(e.occurredAt); return t >= 0 && t < days * DAY; };
 export const libEntry = (code?: string) => activeLibrary().codes.find((c) => c.code === code);
-export const severity = (e: DIQEvent) => e.attributes.severity ?? libEntry(e.code)?.severity ?? 1;
-export const sevBand = (s: number) => (s >= 7 ? "severe" : s >= 4 ? "moderate" : "minor") as "severe" | "moderate" | "minor";
-const counted = (e: DIQEvent) => e.status === "verified" && e.attributes.dispute !== "won";
+export const severity = (e: FleetEvent) => e.attributes.severity ?? libEntry(e.code)?.severity ?? 1;
+export const severityBand = (s: number) => (s >= 7 ? "severe" : s >= 4 ? "moderate" : "minor") as "severe" | "moderate" | "minor";
+const counted = (e: FleetEvent) => e.status === "verified" && e.attributes.dispute !== "won";
 
 export function eventsFor(m: Model, company?: CompanyId) {
   return company ? m.verified.filter((e) => e.companyId === company) : m.verified;
@@ -21,11 +21,11 @@ export function eventsFor(m: Model, company?: CompanyId) {
 
 export function driverFacts(m: Model) {
   const home = homeStats(m).per;
-  const by = new Map<string, DIQEvent[]>();
+  const by = new Map<string, FleetEvent[]>();
   for (const e of m.verified) if (e.driverId) (by.get(e.driverId) ?? by.set(e.driverId, []).get(e.driverId)!).push(e);
   return new Map(m.drivers.map((d) => {
     const evs = (by.get(d.id) ?? []).filter(counted);
-    const y = (e: DIQEvent) => within(e, m.asOf, 365);
+    const y = (e: FleetEvent) => within(e, m.asOf, 365);
     const viol = evs.filter((e) => e.type === "violation" && y(e) && !isTruckFault(e, m.rs));
     const acc12 = evs.filter((e) => e.type === "accident" && y(e));
     const insp = evs.filter((e) => e.type === "inspection" && y(e));
@@ -72,7 +72,8 @@ export function monthKeys(asOf: string, n = 12) {
 export const monthOf = (iso: string) => iso.slice(0, 7);
 
 /** Home time from DataTruck trips (left home → back home). */
-export function homeStats(m: Model, driverIds?: Set<string>) {
+/** Needs only trips, drivers, verified events and asOf. */
+export function homeStats(m: Pick<Model, "homeTrips" | "drivers" | "verified" | "asOf">, driverIds?: Set<string>) {
   const now = Date.parse(m.asOf);
   const trips = m.homeTrips.filter((t) => !driverIds || driverIds.has(t.driverId));
   const byDriver = new Map<string, typeof trips>();

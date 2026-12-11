@@ -21,7 +21,8 @@ export function similarity(a: string, b: string): number {
 
 const decide = (c: number): MatchOutcome["decision"] => (c >= 0.95 ? "auto" : c >= 0.7 ? "review" : "unmatched");
 
-export function matchRecord(r: IncomingRecord, drivers: DriverRef[], assignments: Assignment[] = [], reportOwners: Record<string, string> = {}): MatchOutcome {
+/** `assignments` is required on purpose: without it truck + time matching is silently skipped. Pass [] only when no Samsara data exists. */
+export function matchRecord(r: IncomingRecord, { drivers, assignments, reportOwners = {} }: { drivers: DriverRef[]; assignments: Assignment[]; reportOwners?: Record<string, string> }): MatchOutcome {
   if (r.sourceDriverId) {
     const d = drivers.find((d) => d.sourceIds[r.source] === r.sourceDriverId);
     if (d) return { driverId: d.id, method: "source_id", confidence: 1, decision: "auto" };

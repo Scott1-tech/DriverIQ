@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { backtest, isStale } from "./backtest";
 import { DEFAULT_RULESET as RS } from "./rules";
-import type { DIQEvent } from "./types";
+import type { FleetEvent } from "./types";
 
-const v = (i: number, driver: string, daysAgo: number): DIQEvent => ({ id: `v${i}`, companyId: "PTG", type: "violation", code: "395.8E", source: "fmcsa", externalRef: `I${i}`,
+const v = (i: number, driver: string, daysAgo: number): FleetEvent => ({ id: `v${i}`, companyId: "PTG", type: "violation", code: "395.8E", source: "fmcsa", externalRef: `I${i}`,
   occurredAt: new Date(Date.parse("2026-12-01") - daysAgo * 86_400_000).toISOString(), status: "verified", state: "TN", driverId: driver, attributes: { severity: 7 } });
 
 describe("backtest", () => {

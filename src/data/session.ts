@@ -5,7 +5,7 @@ import type { RuleSet } from "@/domain/rules";
 import { COOKIE, parseState, type AppState } from "./state";
 import { getModel } from "./model";
 import { loadDataset } from "./dataset";
-import { authConfigured, userClient } from "@/lib/supabase";
+import { isAuthConfigured, userClient } from "@/lib/supabase";
 
 const RANK: Role[] = ["viewer", "dispatcher", "safety_manager", "admin"];
 
@@ -19,7 +19,7 @@ export function userOf(s: AppState): User {
 /** Real user (Supabase Auth + memberships) when configured; demo user from cookie otherwise. */
 export async function currentUser(): Promise<{ user: User; state: AppState; live: boolean }> {
   const state = await getState();
-  if (!authConfigured()) return { user: userOf(state), state, live: false };
+  if (!isAuthConfigured()) return { user: userOf(state), state, live: false };
   const sb = await userClient();
   const { data: auth } = await sb.auth.getUser();
   if (!auth.user) redirect("/login");
@@ -41,8 +41,8 @@ async function refreshLibrary() {
   if (Date.now() - libLoadedAt < 5 * 60_000) return;
   libLoadedAt = Date.now();
   try {
-    const { dbConfigured, latestLibrary } = await import("@/db/repo");
-    if (!dbConfigured()) return;
+    const { isDbConfigured, latestLibrary } = await import("@/db/repo");
+    if (!isDbConfigured()) return;
     const { setActiveLibrary } = await import("@/domain/codes");
     const lib = await latestLibrary();
     setActiveLibrary({ version: lib.version, crashTypes: lib.crash.map((c) => c.label),
@@ -50,7 +50,8 @@ async function refreshLibrary() {
   } catch { /* keep the built-in library */ }
 }
 
-export async function load() {
+/** Everything a page needs: user, state and the computed fleet model. */
+export async function loadPageContext() {
   const { user, state, live } = await currentUser();
   if (live) await refreshLibrary();
   const ds = await loadDataset();
@@ -60,16 +61,17 @@ export async function load() {
 export type LayoutContext =
   | { kind: "signed_out" }
   | { kind: "setup_needed"; message: string }
-  | ({ kind: "ok" } & Awaited<ReturnType<typeof load>>);
+  | ({ kind: "ok" } & Awaited<ReturnType<typeof loadPageContext>>);
 
 /** Never throws: the layout wraps /login too, so it must cope with no user and with an empty database. */
-export async function safeLoad(): Promise<LayoutContext> {
-  if (authConfigured()) {
+/** Like loadPageContext, but never throws (the layout also wraps /login and /setup). */
+export async function loadLayoutContext(): Promise<LayoutContext> {
+  if (isAuthConfigured()) {
     const { data } = await (await userClient()).auth.getUser();
     if (!data.user) return { kind: "signed_out" };
   }
   try {
-    return { kind: "ok", ...(await load()) };
+    return { kind: "ok", ...(await loadPageContext()) };
   } catch (e) {
     if ((e as { digest?: string }).digest?.startsWith("NEXT_REDIRECT")) return { kind: "signed_out" };
     return { kind: "setup_needed", message: (e as Error).message };

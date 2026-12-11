@@ -5,7 +5,7 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 import type { CompanyId, EventAttributes } from "@/domain/types";
 import { getJson } from "./http";
-import { type CanonicalEvent, type Connector, type RawRecord, type SyncContext, now } from "./types";
+import { type CanonicalEvent, type Connector, type RawRecord, type SyncContext, WebhookSignatureError, now } from "./types";
 
 const API = "https://api.samsara.com";
 
@@ -51,7 +51,7 @@ export const samsaraCompany = () => (process.env.SAMSARA_COMPANY ?? "PTG") as Co
 
 export const samsara: Connector = {
   source: "samsara",
-  configured: () => !!process.env.SAMSARA_API_TOKEN,
+  isConfigured: () => !!process.env.SAMSARA_API_TOKEN,
   async *pull(ctx: SyncContext): AsyncIterable<RawRecord> {
     if (ctx.companyId !== samsaraCompany()) return; // one Samsara org → one company (add more tokens per company later)
     const f = ctx.fetch ?? fetch;
@@ -67,9 +67,17 @@ export const samsara: Connector = {
       await new Promise((r) => setTimeout(r, 220)); // stay under 5 req/s
     }
   },
+  async verifyWebhook(req: Request): Promise<RawRecord[]> {
+    const body = await req.text();
+    if (!verifySamsaraSignature(body, req.headers.get("x-samsara-timestamp"), req.headers.get("x-samsara-signature"), process.env.SAMSARA_WEBHOOK_SECRET ?? ""))
+      throw new WebhookSignatureError("Bad Samsara signature");
+    const msg = JSON.parse(body) as { eventId?: string; data?: unknown };
+    const payload = (msg.data ?? msg) as { id?: string };
+    return [{ source: "samsara", externalId: payload.id ?? msg.eventId ?? crypto.randomUUID(), companyId: samsaraCompany(), payload, fetchedAt: now() }];
+  },
   normalize: (raw) => normalizeSafetyEvent(raw.companyId, raw.payload as SamsaraEvent),
   async health() {
-    if (!this.configured()) return { ok: false, configured: false, detail: "Add SAMSARA_API_TOKEN", checkedAt: now() };
+    if (!this.isConfigured()) return { ok: false, configured: false, detail: "Add SAMSARA_API_TOKEN", checkedAt: now() };
     try { await getJson(`${API}/fleet/drivers?limit=1`, { headers: headers() }); return { ok: true, configured: true, detail: "Reachable", checkedAt: now() }; }
     catch (e) { return { ok: false, configured: true, detail: (e as Error).message, checkedAt: now() }; }
   },

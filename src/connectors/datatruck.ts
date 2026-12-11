@@ -57,7 +57,7 @@ export function normalizeClaim(company: CompanyId, c: DtClaim): CanonicalEvent[]
 
 export const datatruck: Connector = {
   source: "datatruck",
-  configured: () => !!(process.env.DATATRUCK_API_TOKEN && process.env.DATATRUCK_BASE_URL),
+  isConfigured: () => !!(process.env.DATATRUCK_API_TOKEN && process.env.DATATRUCK_BASE_URL),
   async *pull(ctx: SyncContext): AsyncIterable<RawRecord> {
     const f = ctx.fetch ?? fetch;
     const h = authHeaders(process.env.DATATRUCK_API_TOKEN!, process.env.DATATRUCK_AUTH_SCHEME);
@@ -81,7 +81,7 @@ export const datatruck: Connector = {
     return p.kind === "claims" ? normalizeClaim(raw.companyId, p as DtClaim) : normalizeLoad(raw.companyId, p as DtLoad);
   },
   async health() {
-    if (!this.configured()) return { ok: false, configured: false, detail: "Add DATATRUCK_API_TOKEN + DATATRUCK_BASE_URL", checkedAt: now() };
+    if (!this.isConfigured()) return { ok: false, configured: false, detail: "Add DATATRUCK_API_TOKEN + DATATRUCK_BASE_URL", checkedAt: now() };
     try {
       await getJson(`${process.env.DATATRUCK_BASE_URL}${DATATRUCK_PATHS.drivers}?page=1`, { headers: authHeaders(process.env.DATATRUCK_API_TOKEN!, process.env.DATATRUCK_AUTH_SCHEME) });
       return { ok: true, configured: true, detail: "Reachable", checkedAt: now() };

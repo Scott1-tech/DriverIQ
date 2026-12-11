@@ -1,5 +1,5 @@
 /** Deterministic, realistic sample data for all 5 companies (~150 drivers, 12 months). */
-import type { CompanyId, DIQEvent, EventAttributes, Source } from "@/domain/types";
+import type { CompanyId, FleetEvent, EventAttributes, Source } from "@/domain/types";
 import { COMPANIES } from "@/domain/types";
 
 export const AS_OF = "2026-12-11T12:00:00.000Z";
@@ -51,7 +51,7 @@ export interface Note { id: string; driverId: string; at: string; by: string; to
 const DIST: Record<CompanyId, number> = { PTG: 42, OSY: 30, CFT: 28, RMR: 26, G1: 24 };
 
 function build() {
-  const units: Unit[] = [], drivers: Driver[] = [], events: DIQEvent[] = [], workOrders: WorkOrder[] = [], notes: Note[] = [], homeTrips: HomeTrip[] = [];
+  const units: Unit[] = [], drivers: Driver[] = [], events: FleetEvent[] = [], workOrders: WorkOrder[] = [], notes: Note[] = [], homeTrips: HomeTrip[] = [];
   let unitNo = 1000, ev = 0;
   for (const c of COMPANIES) {
     for (let i = 0; i < DIST[c]; i++) {
@@ -72,7 +72,7 @@ function build() {
     }
   }
 
-  const push = (p: Omit<DIQEvent, "id" | "status"> & { status?: DIQEvent["status"] }) => {
+  const push = (p: Omit<FleetEvent, "id" | "status"> & { status?: FleetEvent["status"] }) => {
     const id = `E${++ev}`;
     events.push({ status: "verified", matchConfidence: 1, proofUrl: `/proof/${id}`, ...p, id });
   };

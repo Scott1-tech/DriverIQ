@@ -34,7 +34,7 @@ export function normalizeMvr(company: CompanyId, v: MvrViolation): CanonicalEven
 
 export const sambasafety: Connector = {
   source: "sambasafety",
-  configured: () => !!(process.env.SAMBASAFETY_CLIENT_ID && process.env.SAMBASAFETY_CLIENT_SECRET && process.env.SAMBASAFETY_BASE_URL),
+  isConfigured: () => !!(process.env.SAMBASAFETY_CLIENT_ID && process.env.SAMBASAFETY_CLIENT_SECRET && process.env.SAMBASAFETY_BASE_URL),
   async *pull(ctx: SyncContext): AsyncIterable<RawRecord> {
     const f = ctx.fetch ?? fetch;
     const token = await sambaToken(f);
@@ -43,7 +43,7 @@ export const sambasafety: Connector = {
   },
   normalize: (raw) => [normalizeMvr(raw.companyId, raw.payload as MvrViolation)],
   async health() {
-    if (!this.configured()) return { ok: false, configured: false, detail: "Needs SambaSafety API credentials", checkedAt: now() };
+    if (!this.isConfigured()) return { ok: false, configured: false, detail: "Needs SambaSafety API credentials", checkedAt: now() };
     try { await sambaToken(); return { ok: true, configured: true, detail: "Token OK", checkedAt: now() }; }
     catch (e) { return { ok: false, configured: true, detail: (e as Error).message, checkedAt: now() }; }
   },

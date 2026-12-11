@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { load } from "@/data/session";
+import { loadPageContext } from "@/data/session";
 import { activeLibrary } from "@/domain/codes";
 import { reviewAccident } from "../../actions";
 import { Card, Tile } from "@/components/ui";
@@ -9,7 +9,7 @@ const EVIDENCE = [["dashcam", "Dash cam"], ["police", "Police report"], ["other_
 
 export default async function AccidentReview({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const { model, state } = await load();
+  const { model, state } = await loadPageContext();
   const e = model.events.find((x) => x.id === id && x.type === "accident");
   if (!e) notFound();
   const d = model.drivers.find((x) => x.id === e.driverId);
@@ -29,7 +29,7 @@ export default async function AccidentReview({ params }: { params: Promise<{ id:
         <Tile icon="$" label="Reserve" value={e.attributes.cost ? `$${(e.attributes.cost / 1000).toFixed(0)}k` : "–"} /><Tile icon="⏱" label="Hours into shift" value={e.attributes.hoursIntoShift ?? "–"} />
       </div>
       {canDecide ? (
-        <form action={reviewAccident.bind(null, e.id)} className="space-y-5">
+        <form action={reviewAccident.bind(null, { eventId: e.id })} className="space-y-5">
           <Card title="FMCSA crash type" right={<span className="text-xs text-slate-400">Crash Preventability Program · v{activeLibrary().version}</span>}>
             <select name="crash_type" defaultValue={e.attributes.crashType ?? ""} className="input"><option value="">None of these fit</option>{activeLibrary().crashTypes.map((t, i) => <option key={t} value={t}>{i + 1}. {t}</option>)}</select>
             <div className="mt-2 text-xs text-slate-500">The app never decides. A person records the decision.</div>

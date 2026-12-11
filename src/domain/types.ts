@@ -1,4 +1,10 @@
 /** Pure domain types. No framework or IO imports allowed in src/domain. */
+/** ISO-8601 date-time string, e.g. "2026-12-11T12:00:00.000Z". Every date in the domain uses this; the reference date is always called `asOf`. */
+export type IsoDateTime = string;
+
+/** Result of a validation: never a bare string where null means "ok". */
+export type Validation = { ok: true } | { ok: false; reason: string };
+
 export const COMPANIES = ["PTG", "OSY", "CFT", "RMR", "G1"] as const;
 export type CompanyId = (typeof COMPANIES)[number];
 
@@ -71,7 +77,7 @@ export interface EventAttributes {
   matchHints?: { sourceDriverId?: string; cdl?: string; cdlState?: string; vin?: string; plate?: string; unitNumber?: string; name?: string; reportNumber?: string };
 }
 
-export interface DIQEvent {
+export interface FleetEvent {
   id: string;
   companyId: CompanyId;
   type: EventType;

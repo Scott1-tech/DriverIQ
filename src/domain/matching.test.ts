@@ -10,23 +10,23 @@ const drivers: DriverRef[] = [
 
 describe("matching chain", () => {
   it("source id and CDL+state are 1.00 auto", () => {
-    expect(matchRecord({ source: "samsara", sourceDriverId: "s1" }, drivers)).toMatchObject({ driverId: "d1", confidence: 1, decision: "auto" });
-    expect(matchRecord({ source: "fmcsa", cdl: "C3", cdlState: "IL" }, drivers)).toMatchObject({ driverId: "d3", decision: "auto" });
+    expect(matchRecord({ source: "samsara", sourceDriverId: "s1" }, { drivers, assignments: [] })).toMatchObject({ driverId: "d1", confidence: 1, decision: "auto" });
+    expect(matchRecord({ source: "fmcsa", cdl: "C3", cdlState: "IL" }, { drivers, assignments: [] })).toMatchObject({ driverId: "d3", decision: "auto" });
   });
   it("truck+time prefers HOS log-in; team truck unclear goes to a person", () => {
     const asg = [
       { driverId: "d1", unitId: "u1", from: "2026-01-01", to: "2026-01-02", hosLoggedIn: true },
       { driverId: "d2", unitId: "u1", from: "2026-01-01", to: "2026-01-02", hosLoggedIn: false },
     ];
-    expect(matchRecord({ source: "fmcsa", unitId: "u1", at: "2026-01-01T12:00:00Z" }, drivers, asg)).toMatchObject({ driverId: "d1", confidence: 0.95, decision: "auto" });
+    expect(matchRecord({ source: "fmcsa", unitId: "u1", at: "2026-01-01T12:00:00Z" }, { drivers, assignments: asg })).toMatchObject({ driverId: "d1", confidence: 0.95, decision: "auto" });
     const team = asg.map((a) => ({ ...a, hosLoggedIn: true }));
-    expect(matchRecord({ source: "fmcsa", unitId: "u1", at: "2026-01-01T12:00:00Z" }, drivers, team).decision).toBe("review");
+    expect(matchRecord({ source: "fmcsa", unitId: "u1", at: "2026-01-01T12:00:00Z" }, { drivers, assignments: team }).decision).toBe("review");
   });
   it("two fuzzy candidates within 0.05 always go to a person", () => {
-    expect(matchRecord({ source: "datatruck", name: "John Carte" }, drivers).decision).toBe("review");
+    expect(matchRecord({ source: "datatruck", name: "John Carte" }, { drivers, assignments: [] }).decision).toBe("review");
   });
   it("weak fuzzy stays unmatched", () => {
-    expect(matchRecord({ source: "datatruck", name: "Zed Q" }, drivers).decision).toBe("unmatched");
+    expect(matchRecord({ source: "datatruck", name: "Zed Q" }, { drivers, assignments: [] }).decision).toBe("unmatched");
   });
 });
 

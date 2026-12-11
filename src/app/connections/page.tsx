@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { load } from "@/data/session";
+import { loadPageContext } from "@/data/session";
 import { Card } from "@/components/ui";
 import { uploadCsaCsv } from "../actions";
 import { CONNECTORS } from "@/connectors";
@@ -17,15 +17,15 @@ const SOURCES = [
 ] as const;
 
 export default async function Connections() {
-  const { model, user } = await load();
+  const { model, user } = await loadPageContext();
   const health = await Promise.all(SOURCES.map(async (s) => {
     const c = CONNECTORS[s.id as keyof typeof CONNECTORS];
     const h: ConnectorHealth = c ? await c.health() : { ok: s.id === "documents", configured: s.id === "documents", detail: s.id === "documents" ? "Built in" : "Not built yet", checkedAt: new Date().toISOString() };
     return { ...s, ...h };
   }));
-  const { live } = await load();
+  const { live } = await loadPageContext();
   let sync: Awaited<ReturnType<typeof import("@/db/repo").syncHealth>> | null = null;
-  if (live) { const repo = await import("@/db/repo"); if (repo.dbConfigured()) sync = await repo.syncHealth().catch(() => null); }
+  if (live) { const repo = await import("@/db/repo"); if (repo.isDbConfigured()) sync = await repo.syncHealth().catch(() => null); }
   const now = new Date().toISOString();
   const last = (src: string) => sync?.conns.filter((c) => c.source === src).map((c) => c.last_success_at).filter(Boolean).sort().reverse()[0] as string | undefined;
   const streak = (src: string) => { const rs = (sync?.runs ?? []).filter((r) => r.source === src).slice(0, 5); return rs.length >= 5 && rs.every((r) => r.error); };

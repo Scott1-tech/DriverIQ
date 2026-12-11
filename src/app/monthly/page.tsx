@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { load } from "@/data/session";
+import { loadPageContext } from "@/data/session";
 import { Card, Chip, ScoreBadge, Spark, BAND_COLOR, bandFor } from "@/components/ui";
 import { CompanySwitch } from "@/components/CompanySwitch";
 import { bandMatrix, DROP_LABEL, explainMove, GAIN_LABEL, whyText, type MoveLine } from "@/domain/monthly";
@@ -10,7 +10,7 @@ const BANDS = ["good", "watch", "act"] as const;
 
 export default async function Monthly({ searchParams }: { searchParams: Promise<{ m?: string; co?: string }> }) {
   const { m, co } = await searchParams;
-  const { model, user } = await load();
+  const { model, user } = await loadPageContext();
   const allowed = user.memberships.map((x) => x.company);
   const company = allowed.includes(co as CompanyId) ? (co as CompanyId) : undefined;
   const rs = model.rs;
@@ -25,7 +25,7 @@ export default async function Monthly({ searchParams }: { searchParams: Promise<
   const rows = drivers.map((d) => {
     const a = d.monthly[idx - 1]?.score ?? null, b = d.monthly[idx]?.score ?? null;
     const coached = model.notes.some((n) => n.driverId === d.id && n.at >= lastAt.slice(0, 10) && n.at <= thisAt.slice(0, 10));
-    const lines: MoveLine[] = a != null && b != null ? explainMove(byDriver.get(d.id) ?? [], rs, lastAt, thisAt, coached) : [];
+    const lines: MoveLine[] = a != null && b != null ? explainMove(byDriver.get(d.id) ?? [], rs, { from: lastAt, to: thisAt, coachedBetween: coached }) : [];
     return { d, a, b, ch: a != null && b != null ? b - a : null, lines, why: whyText(lines), spark: d.monthly.slice(Math.max(0, idx - 5), idx + 1).map((x) => x.score) };
   });
   const scored = rows.filter((r) => r.ch != null);

@@ -3,7 +3,7 @@ import { cookies } from "next/headers";
 import { createServerClient } from "@supabase/ssr";
 import { SB_ANON, SB_URL } from "./env";
 
-export const authConfigured = () => !!(SB_URL() && SB_ANON());
+export const isAuthConfigured = () => !!(SB_URL() && SB_ANON());
 
 /** Per-request client acting as the signed-in user (RLS applies). */
 export async function userClient() {

@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { load } from "@/data/session";
+import { loadPageContext } from "@/data/session";
 import { Avatar, MiniBar, ScoreBadge, Trend } from "@/components/ui";
 import { CompanySwitch } from "@/components/CompanySwitch";
 import { driverFacts } from "@/data/stats";
@@ -12,7 +12,7 @@ export default async function Drivers({ searchParams }: { searchParams: Promise<
   const sp = await searchParams;
   const band = sp.band ?? ({ high: "act", medium: "watch", low: "good" } as Record<string, string>)[sp.risk ?? ""];
   const { co, type, min, max } = sp;
-  const { model, user } = await load();
+  const { model, user } = await loadPageContext();
   const allowed = user.memberships.map((m) => m.company);
   const facts = driverFacts(model);
   const base = model.drivers.filter((d) => !co || d.companyId === (co as CompanyId));

@@ -1,13 +1,13 @@
 import Link from "next/link";
 import { Card, ScoreBadge } from "./ui";
 import { HBars, SplitBar, StackBars } from "./Charts";
-import { driverFacts, libEntry, scorecard, severity, sevBand, within } from "@/data/stats";
+import { driverFacts, libEntry, scorecard, severity, severityBand, within } from "@/data/stats";
 import { isTruckFault } from "@/domain/scoring";
 import { COMPANIES, type CompanyId } from "@/domain/types";
-import type { getModel } from "@/data/model";
+import type { FleetModel } from "@/data/model";
 import { HomeTime } from "./HomeAndDelivery";
 
-type Model = ReturnType<typeof getModel>;
+type Model = FleetModel;
 const $k = (n: number) => (n >= 1e6 ? `$${(n / 1e6).toFixed(1)}M` : `$${Math.round(n / 1000)}k`);
 
 export function OverviewMore({ model, company, allowed }: { model: Model; company?: CompanyId; allowed: CompanyId[] }) {
@@ -28,7 +28,7 @@ export function OverviewMore({ model, company, allowed }: { model: Model; compan
   const facts = driverFacts(model);
   const cleanPct = insp.length ? Math.round((100 * insp.filter((e) => !e.attributes.violationCount).length) / insp.length) : 0;
   const oosRate = insp.length ? +((100 * dViol.filter((e) => e.attributes.oos).length) / insp.length).toFixed(1) : 0;
-  const sev = { severe: dViol.filter((e) => sevBand(severity(e)) === "severe"), moderate: dViol.filter((e) => sevBand(severity(e)) === "moderate"), minor: dViol.filter((e) => sevBand(severity(e)) === "minor") };
+  const sev = { severe: dViol.filter((e) => severityBand(severity(e)) === "severe"), moderate: dViol.filter((e) => severityBand(severity(e)) === "moderate"), minor: dViol.filter((e) => severityBand(severity(e)) === "minor") };
   const topSevere = Object.entries(sev.severe.reduce<Record<string, number>>((a, e) => { a[e.code!] = (a[e.code!] ?? 0) + 1; return a; }, {})).sort((a, b) => b[1] - a[1]).slice(0, 4);
   const causes = ["driver", "shipper_receiver", "breakdown", "weather", "dispatch"] as const;
   const lowestOnTime = drivers.map((d) => ({ d, f: facts.get(d.id)! })).filter((x) => x.f.onTimePct != null).sort((a, b) => a.f.onTimePct! - b.f.onTimePct!).slice(0, 4);

@@ -1,5 +1,5 @@
 import { redirect } from "next/navigation";
-import { authConfigured, userClient } from "@/lib/supabase";
+import { isAuthConfigured, userClient } from "@/lib/supabase";
 import { headers } from "next/headers";
 
 async function signIn(fd: FormData) {
@@ -18,7 +18,7 @@ async function signIn(fd: FormData) {
 
 export default async function Login({ searchParams }: { searchParams: Promise<{ e?: string; sent?: string }> }) {
   const { e, sent } = await searchParams;
-  if (!authConfigured()) redirect("/");
+  if (!isAuthConfigured()) redirect("/");
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-[var(--navy)] p-4">
       <form action={signIn} className="card w-full max-w-sm space-y-4 p-6">

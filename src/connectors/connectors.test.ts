@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { normalizeBasics, normalizeViolation, normalizeInspection, verifyCarrier } from "./fmcsa";
+import { normalizeBasics, normalizeViolation, normalizeInspection, verifyCarrier, asDot, asMc } from "./fmcsa";
 import { normalizeLoad, normalizeClaim, authHeaders, datatruck } from "./datatruck";
 import { normalizeMvr } from "./sambasafety";
 import { getJson, redact } from "./http";
@@ -100,7 +100,8 @@ describe("FMCSA open data join", () => {
     const f = (async (u: string) => Response.json(String(u).includes("docket-number")
       ? { content: [{ carrier: { dotNumber: 3688109 } }] }
       : { content: { carrier: { legalName: "PREMIER TRUCKING GROUP INC", allowedToOperate: "Y", phyCity: "Chicago", phyState: "IL" } } })) as typeof fetch;
-    const r = await verifyCarrier("3688109", "MC-1285564", f);
+    const r = await verifyCarrier(asDot("3688109"), asMc("MC-1285564"), f);
+    expect(() => asDot("12")).toThrow();
     expect(r).toMatchObject({ legalName: "PREMIER TRUCKING GROUP INC", allowedToOperate: true, mcMatches: true });
     delete process.env.FMCSA_WEBKEY;
   });

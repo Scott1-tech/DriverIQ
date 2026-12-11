@@ -1,4 +1,4 @@
-import type { Category } from "./types";
+import type { Category, IsoDateTime, Validation } from "./types";
 
 export interface PointRule {
   id: string;
@@ -89,16 +89,16 @@ export const DEFAULT_RULESET: RuleSet = {
   minLoads: 10,
 };
 
-export function validateWeights(w: Record<Category, number>): string | null {
-  const total = Object.values(w).reduce((a, b) => a + b, 0);
-  if (Object.values(w).some((v) => v < 0 || !Number.isFinite(v))) return "Weights must be ≥ 0";
-  return total === 100 ? null : `Weights total ${total}, must be 100`;
+export function validateWeights(weights: Record<Category, number>): Validation {
+  const total = Object.values(weights).reduce((a, b) => a + b, 0);
+  if (Object.values(weights).some((v) => v < 0 || !Number.isFinite(v))) return { ok: false, reason: "Weights must be ≥ 0" };
+  return total === 100 ? { ok: true } : { ok: false, reason: `Weights total ${total}, must be 100` };
 }
 
 /** Fairness rule 10: every change produces a new version; the old one is untouched. */
-export function newRuleVersion(prev: RuleSet, change: Partial<Omit<RuleSet, "version" | "createdAt">>, at: string): RuleSet {
-  const next: RuleSet = structuredClone({ ...prev, ...change, version: prev.version + 1, createdAt: at });
-  const err = validateWeights(next.weights);
-  if (err) throw new Error(err);
+export function newRuleVersion(previous: RuleSet, change: Partial<Omit<RuleSet, "version" | "createdAt">>, createdAt: IsoDateTime): RuleSet {
+  const next: RuleSet = structuredClone({ ...previous, ...change, version: previous.version + 1, createdAt });
+  const check = validateWeights(next.weights);
+  if (!check.ok) throw new Error(check.reason);
   return next;
 }

@@ -3,9 +3,9 @@ import { Card } from "./ui";
 import { HBars, StackBars } from "./Charts";
 import { homeStats, within } from "@/data/stats";
 import { COMPANIES, type CompanyId } from "@/domain/types";
-import type { getModel } from "@/data/model";
+import type { FleetModel } from "@/data/model";
 
-type Model = ReturnType<typeof getModel>;
+type Model = FleetModel;
 const DAY = 86_400_000;
 
 export function HomeTime({ model, company }: { model: Model; company?: CompanyId }) {

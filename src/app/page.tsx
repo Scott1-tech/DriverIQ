@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { load } from "@/data/session";
+import { loadPageContext } from "@/data/session";
 import { codeInfo } from "@/data/seed";
 import { Card, MiniBar, Ring, ScoreBadge, Spark, Avatar, Chip, Trend } from "@/components/ui";
 import { CsaPanel } from "@/components/CsaPanel";
@@ -17,7 +17,7 @@ type SP = Promise<{ co?: string; tab?: string }>;
 
 export default async function Overview({ searchParams }: { searchParams: SP }) {
   const { co, tab } = await searchParams;
-  const { model, user } = await load();
+  const { model, user } = await loadPageContext();
   const AS_OF = model.asOf;
   const allowed = user.memberships.map((m) => m.company);
   const company = allowed.includes(co as CompanyId) ? (co as CompanyId) : undefined;

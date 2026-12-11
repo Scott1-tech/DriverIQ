@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { load } from "@/data/session";
+import { loadPageContext } from "@/data/session";
 import { loadCodeLibrary, loadCrashTypes, resetDemo, saveSettings, setRole, signOut, verifyCompany } from "../actions";
 import { activeLibrary } from "@/domain/codes";
 import { DEFAULT_TYPE_RULES } from "@/domain/driverTypes";
@@ -12,7 +12,7 @@ import { ROLE_LABEL } from "@/data/state";
 const PROTECTIONS = ["No proof, no points", "Fault decides points", "Late loads need cause", "Disputes freeze points", "Truck faults → truck", "Mileage-normalised", "30 days / 10 loads", "Score never terminates", "Every point explained", "Versioned rules"];
 
 export default async function Settings() {
-  const { model, state, live, user } = await load();
+  const { model, state, live, user } = await loadPageContext();
   const rs = model.rs;
   const admin = state.role === "admin";
   type Row = { id: string; name: string; dot: string; mc: string; verifiedName?: string | null; allowed?: boolean | null; mcOk?: boolean | null; at?: string | null };
@@ -35,7 +35,7 @@ export default async function Settings() {
                 <td className="font-bold">{c.id}</td>
                 <td>{c.verifiedName ?? c.name}</td>
                 <td colSpan={2}>
-                  <form action={verifyCompany.bind(null, c.id)} className="flex items-center gap-2">
+                  <form action={verifyCompany.bind(null, { companyId: c.id })} className="flex items-center gap-2">
                     <input name="dot" defaultValue={c.dot} className="input num w-28" aria-label="USDOT" />
                     <input name="mc" defaultValue={c.mc} className="input num w-28" aria-label="MC" />
                     <button className="btn btn-ghost px-3 py-1.5" disabled={!hasKey} title={hasKey ? "" : "Add FMCSA_WEBKEY"}>Verify</button>

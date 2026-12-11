@@ -100,7 +100,12 @@ export function normalizeInspection(company: CompanyId, insp: Record<string, str
 
 export interface CarrierInfo { dot: string; legalName?: string; dbaName?: string; address?: string; allowedToOperate?: boolean; statusCode?: string; mcMatches?: boolean; checkedAt: string }
 /** Verify DOT + MC with QCMobile (carriers/:dot and carriers/docket-number/:mc). */
-export async function verifyCarrier(dot: string, mc: string, f: typeof fetch = fetch): Promise<CarrierInfo> {
+/** USDOT and MC numbers are branded so they can't be swapped by accident. */
+export type Dot = string & { readonly __brand: "Dot" };
+export type Mc = string & { readonly __brand: "Mc" };
+export const asDot = (s: string): Dot => { if (!/^\d{5,8}$/.test(s)) throw new Error("USDOT: 5–8 digits"); return s as Dot; };
+export const asMc = (s: string): Mc => { const d = s.replace(/\D/g, ""); if (!/^\d{4,8}$/.test(d)) throw new Error("MC: 4–8 digits"); return d as Mc; };
+export async function verifyCarrier(dot: Dot, mc: Mc, f: typeof fetch = fetch): Promise<CarrierInfo> {
   const key = process.env.FMCSA_WEBKEY;
   if (!key) throw new Error("Add FMCSA_WEBKEY in Vercel");
   type C = { content?: { carrier?: Record<string, unknown> } | { carrier?: Record<string, unknown> }[] };
@@ -119,11 +124,11 @@ export async function verifyCarrier(dot: string, mc: string, f: typeof fetch = f
   };
 }
 
-export const fmcsa: Connector & { basics(c: CompanyId, f?: typeof fetch): Promise<CsaBasic[]>; carrier(c: CompanyId, f?: typeof fetch): Promise<unknown> } = {
+export const fmcsa: Connector & { basics(c: CompanyId, f?: typeof fetch): Promise<CsaBasic[]>; carrier(c: CompanyId, f?: typeof fetch): Promise<CarrierInfo> } = {
   source: "fmcsa",
-  configured: () => true, // open data needs no key; QCMobile features need FMCSA_WEBKEY
+  isConfigured: () => true, // open data needs no key; QCMobile features need FMCSA_WEBKEY
   async carrier(c, f = fetch) {
-    return getJson(`${QC}/carriers/${CARRIERS[c].dot}?webKey=${process.env.FMCSA_WEBKEY}`, {}, f);
+    return verifyCarrier(CARRIERS[c].dot as Dot, CARRIERS[c].mc as Mc, f);
   },
   async basics(c, f = fetch) {
     if (!process.env.FMCSA_WEBKEY) return [];

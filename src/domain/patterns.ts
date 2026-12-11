@@ -1,4 +1,4 @@
-import type { DIQEvent } from "./types";
+import type { FleetEvent } from "./types";
 import type { RuleSet } from "./rules";
 import { isTruckFault } from "./scoring";
 
@@ -28,11 +28,11 @@ export interface Finding extends Candidate {
 export const fingerprint = (c: Pick<Candidate, "kind" | "keys">, ruleVersion: number) =>
   [c.kind, ...Object.keys(c.keys).sort().map((k) => `${k}=${c.keys[k]}`), `v${ruleVersion}`].join("|");
 
-const within = (e: DIQEvent, asOf: string, days: number) => {
+const within = (e: FleetEvent, asOf: string, days: number) => {
   const t = Date.parse(asOf) - Date.parse(e.occurredAt);
   return t >= 0 && t < days * DAY;
 };
-const verifiedViolations = (events: DIQEvent[]) =>
+const verifiedViolations = (events: FleetEvent[]) =>
   events.filter((e) => e.type === "violation" && e.status === "verified" && e.attributes.dispute !== "won");
 
 function groupBy<T>(xs: T[], key: (x: T) => string | undefined) {
@@ -43,7 +43,7 @@ function groupBy<T>(xs: T[], key: (x: T) => string | undefined) {
 const distinct = (xs: (string | undefined)[]) => new Set(xs.filter(Boolean)).size;
 
 export interface PatternInputs {
-  events: DIQEvent[];
+  events: FleetEvent[];
   asOf: string;
   inspectionsByState?: Record<string, number>; // for precision guard
   workOrdersClosed?: Record<string, string>; // unitId -> ISO closed date (latest)
@@ -52,7 +52,8 @@ export interface PatternInputs {
   csa?: { company: string; basic: string; percentile: number | null; threshold: number }[];
 }
 
-export function stateHotSpots(i: PatternInputs, rs: RuleSet): Candidate[] {
+export function stateHotSpots(inputs: PatternInputs, rules: RuleSet): Candidate[] {
+  const i = inputs, rs = rules;
   const p = rs.patterns.stateHotSpot;
   const vs = verifiedViolations(i.events).filter((e) => within(e, i.asOf, p.windowDays) && e.state);
   const totalInsp = Object.values(i.inspectionsByState ?? {}).reduce((a, b) => a + b, 0);
@@ -73,7 +74,8 @@ export function stateHotSpots(i: PatternInputs, rs: RuleSet): Candidate[] {
   return out;
 }
 
-export function truckRepeats(i: PatternInputs, rs: RuleSet): Candidate[] {
+export function truckRepeats(inputs: PatternInputs, rules: RuleSet): Candidate[] {
+  const i = inputs, rs = rules;
   const p = rs.patterns.truckRepeat;
   const vs = verifiedViolations(i.events).filter((e) => e.unitId && isTruckFault(e, rs) && within(e, i.asOf, p.windowDays));
   const out: Candidate[] = [];
@@ -90,7 +92,8 @@ export function truckRepeats(i: PatternInputs, rs: RuleSet): Candidate[] {
 
 export const codeGroup = (code = "") => code.split(/[.(]/)[0] + "." + (code.split(".")[1]?.slice(0, 1) ?? "");
 
-export function driverRepeats(i: PatternInputs, rs: RuleSet): Candidate[] {
+export function driverRepeats(inputs: PatternInputs, rules: RuleSet): Candidate[] {
+  const i = inputs, rs = rules;
   const p = rs.patterns.driverRepeat;
   const vs = verifiedViolations(i.events).filter((e) => e.driverId && !isTruckFault(e, rs) && within(e, i.asOf, p.windowDays));
   return [...groupBy(vs, (e) => `${codeGroup(e.code)}|${e.driverId}`)].map(([k, list]) => {
@@ -99,7 +102,8 @@ export function driverRepeats(i: PatternInputs, rs: RuleSet): Candidate[] {
   });
 }
 
-export function fleetTrends(i: PatternInputs, rs: RuleSet): Candidate[] {
+export function fleetTrends(inputs: PatternInputs, rules: RuleSet): Candidate[] {
+  const i = inputs, rs = rules;
   const p = rs.patterns.fleetTrend;
   const vs = verifiedViolations(i.events);
   const out: Candidate[] = [];
@@ -114,7 +118,8 @@ export function fleetTrends(i: PatternInputs, rs: RuleSet): Candidate[] {
   return out;
 }
 
-export function behaviorSpikes(i: PatternInputs, rs: RuleSet): Candidate[] {
+export function behaviorSpikes(inputs: PatternInputs, rules: RuleSet): Candidate[] {
+  const i = inputs, rs = rules;
   const p = rs.patterns.behaviorSpike;
   const se = i.events.filter((e) => e.type === "safety_event" && e.status === "verified" && e.driverId);
   const out: Candidate[] = [];
@@ -136,7 +141,8 @@ export function behaviorSpikes(i: PatternInputs, rs: RuleSet): Candidate[] {
   return out;
 }
 
-export function scoreDrops(i: PatternInputs, rs: RuleSet): Candidate[] {
+export function scoreDrops(inputs: PatternInputs, rules: RuleSet): Candidate[] {
+  const i = inputs, rs = rules;
   const p = rs.patterns.scoreDrop;
   const out: Candidate[] = [];
   for (const [driver, hist] of Object.entries(i.scoreHistory ?? {})) {
@@ -150,19 +156,22 @@ export function scoreDrops(i: PatternInputs, rs: RuleSet): Candidate[] {
   return out;
 }
 
-export function csaLines(i: PatternInputs, rs: RuleSet): Candidate[] {
+export function csaLines(inputs: PatternInputs, rules: RuleSet): Candidate[] {
+  const i = inputs, rs = rules;
   return (i.csa ?? []).filter((c) => c.percentile != null).map((c) => ({
     kind: "csa_line" as const, keys: { company: c.company, basic: c.basic }, eventIds: [], count: c.percentile!,
     firing: c.percentile! >= c.threshold - rs.patterns.csaLine.margin,
   }));
 }
 
-export function runAllPatterns(i: PatternInputs, rs: RuleSet): Candidate[] {
+export function runAllPatterns(inputs: PatternInputs, rules: RuleSet): Candidate[] {
+  const i = inputs, rs = rules;
   return [stateHotSpots, truckRepeats, driverRepeats, fleetTrends, behaviorSpikes, scoreDrops, csaLines].flatMap((f) => f(i, rs));
 }
 
 /** Which pattern groups an instant (single verified event) run touches. */
-export function groupsForEvent(e: DIQEvent, rs: RuleSet): string[] {
+export function groupsForEvent(event: FleetEvent, rules: RuleSet): string[] {
+  const e = event, rs = rules;
   const g: string[] = [];
   if (e.type === "violation") {
     if (e.state) g.push(`state_hot_spot|${e.code}|${e.state}`);
@@ -177,7 +186,8 @@ export function groupsForEvent(e: DIQEvent, rs: RuleSet): string[] {
 /** Holds findings and enforces every precision guard. */
 export class FindingStore {
   private byFp = new Map<string, Finding>();
-  constructor(private rs: RuleSet) {}
+  constructor(private readonly rules: RuleSet) {}
+  private get rs() { return this.rules; }
   all() { return [...this.byFp.values()]; }
   get(fp: string) { return this.byFp.get(fp); }
 
@@ -223,7 +233,8 @@ export class FindingStore {
 }
 
 /** Settings preview: how many findings a threshold set would have opened in the last 90 days. */
-export function previewFindings(i: PatternInputs, rs: RuleSet): number {
+export function previewFindings(inputs: PatternInputs, rules: RuleSet): number {
+  const i = inputs, rs = rules;
   const store = new FindingStore(rs);
   const start = Date.parse(i.asOf) - 90 * 86_400_000;
   let opened = 0;

@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { load } from "@/data/session";
+import { loadPageContext } from "@/data/session";
 import { Card, Chip, Spark, BAND_COLOR } from "@/components/ui";
 import { CsaPanel } from "@/components/CsaPanel";
 import { StateMap } from "@/components/StateMap";
@@ -14,7 +14,7 @@ import { liveCsa } from "@/data/live";
 import { CSA_THRESHOLDS } from "@/data/seed";
 import { CARRIERS } from "@/domain/companies";
 import { carrierSnapshot } from "@/connectors/fmcsa";
-import { COMPANIES, COMPANY_NAMES, type CompanyId, type DIQEvent } from "@/domain/types";
+import { COMPANIES, COMPANY_NAMES, type CompanyId, type FleetEvent } from "@/domain/types";
 
 const DAY = 86_400_000;
 const PERIODS = [["1m", "1 mo", 30], ["6m", "6 mo", 182], ["1y", "1 yr", 365], ["2y", "2 yr", 730], ["3y", "3 yr", 1095]] as const;
@@ -29,7 +29,7 @@ function Delta({ now, prev, upIsBad = true, suffix = "" }: { now: number; prev: 
 
 export default async function Companies({ searchParams }: { searchParams: Promise<{ c?: string; p?: string; st?: string; m?: string; basic?: string }> }) {
   const sp = await searchParams;
-  const { model, user } = await load();
+  const { model, user } = await loadPageContext();
   const allowed = COMPANIES.filter((c) => user.memberships.some((m) => m.company === c));
   const co = (allowed.includes(sp.c as CompanyId) ? sp.c : allowed[0]) as CompanyId;
   if (!co) return <div className="card p-10 text-center text-slate-500">No company access</div>;
@@ -40,7 +40,7 @@ export default async function Companies({ searchParams }: { searchParams: Promis
   const name = (id?: string) => model.drivers.find((d) => d.id === id)?.name ?? "Unmatched";
   const ago = (e: { occurredAt: string }, from: number, to: number) => { const t = (Date.parse(asOf) - Date.parse(e.occurredAt)) / DAY; return t >= from && t < to; };
   const months = monthKeys(asOf, 6);
-  const inMonth = (e: DIQEvent, m: string) => monthOf(e.occurredAt) === m;
+  const inMonth = (e: FleetEvent, m: string) => monthOf(e.occurredAt) === m;
   const mi = (k: number) => drivers[0]?.monthly[12 - 6 + k];
   const scoreAt = (k: number) => { const xs = drivers.map((d) => d.monthly[6 + k]?.score).filter((x): x is number => x != null); return xs.length ? Math.round(xs.reduce((a, b) => a + b, 0) / xs.length) : 0; };
   void mi;
@@ -77,11 +77,11 @@ export default async function Companies({ searchParams }: { searchParams: Promis
   // Map period
   const period = PERIODS.find((p) => p[0] === sp.p) ?? PERIODS[2];
   const days = period[2];
-  const cur = (e: DIQEvent) => ago(e, 0, days), prev = (e: DIQEvent) => ago(e, days, 2 * days);
-  const insp = (f: (e: DIQEvent) => boolean) => ev.filter((e) => e.type === "inspection" && f(e));
-  const viol = (f: (e: DIQEvent) => boolean) => ev.filter((e) => e.type === "violation" && e.attributes.dispute !== "won" && f(e));
-  const crash = (f: (e: DIQEvent) => boolean) => ev.filter((e) => e.type === "accident" && f(e));
-  const pts = (l: DIQEvent[]) => l.reduce((s, e) => s + csaPoints({ severity: severity(e), oos: !!e.attributes.oos, occurredAt: e.occurredAt }, asOf), 0);
+  const cur = (e: FleetEvent) => ago(e, 0, days), prev = (e: FleetEvent) => ago(e, days, 2 * days);
+  const insp = (f: (e: FleetEvent) => boolean) => ev.filter((e) => e.type === "inspection" && f(e));
+  const viol = (f: (e: FleetEvent) => boolean) => ev.filter((e) => e.type === "violation" && e.attributes.dispute !== "won" && f(e));
+  const crash = (f: (e: FleetEvent) => boolean) => ev.filter((e) => e.type === "accident" && f(e));
+  const pts = (l: FleetEvent[]) => l.reduce((s, e) => s + csaPoints({ severity: severity(e), oos: !!e.attributes.oos, occurredAt: e.occurredAt }, asOf), 0);
   const mapTiles = [
     ["Inspections", insp(cur).length, insp(prev).length, false], ["Violations", viol(cur).length, viol(prev).length, true],
     ["Out-of-service", viol(cur).filter((e) => e.attributes.oos).length, viol(prev).filter((e) => e.attributes.oos).length, true],
@@ -89,9 +89,9 @@ export default async function Companies({ searchParams }: { searchParams: Promis
     ["States", new Set(insp(cur).map((e) => e.state)).size, new Set(insp(prev).map((e) => e.state)).size, false],
   ] as const;
   const inspByState: Record<string, number> = {}; for (const e of insp(cur)) if (e.state) inspByState[e.state] = (inspByState[e.state] ?? 0) + 1;
-  const violByRef = new Map<string, DIQEvent[]>(); for (const v of viol(cur)) (violByRef.get(v.externalRef) ?? violByRef.set(v.externalRef, []).get(v.externalRef)!).push(v);
+  const violByRef = new Map<string, FleetEvent[]>(); for (const v of viol(cur)) (violByRef.get(v.externalRef) ?? violByRef.set(v.externalRef, []).get(v.externalRef)!).push(v);
   const recs = [...insp(cur), ...crash(cur)].filter((e) => !sp.st || e.state === sp.st).sort((a, b) => b.occurredAt.localeCompare(a.occurredAt));
-  const color = (e: DIQEvent) => (e.type === "accident" ? "#7c3aed" : (violByRef.get(e.externalRef) ?? []).some((v) => v.attributes.oos) ? "#dc2626" : (violByRef.get(e.externalRef)?.length ?? 0) ? "#f59e0b" : "#14b8a6");
+  const color = (e: FleetEvent) => (e.type === "accident" ? "#7c3aed" : (violByRef.get(e.externalRef) ?? []).some((v) => v.attributes.oos) ? "#dc2626" : (violByRef.get(e.externalRef)?.length ?? 0) ? "#f59e0b" : "#14b8a6");
   const pins: Pin[] = recs.flatMap((e) => {
     const vs = violByRef.get(e.externalRef) ?? [];
     const gps = (e.attributes as { gps?: { lat: number; lng: number } }).gps;
@@ -113,7 +113,7 @@ export default async function Companies({ searchParams }: { searchParams: Promis
   let acc = 0;
   const arcs = donut.filter((x) => x.n).map((x) => { const a0 = (acc / dTotal) * 2 * Math.PI; acc += x.n; const a1 = (acc / dTotal) * 2 * Math.PI; const r = 40, cx = 50, cy = 50; const large = a1 - a0 > Math.PI ? 1 : 0;
     return { ...x, d: `M ${cx + r * Math.sin(a0)} ${cy - r * Math.cos(a0)} A ${r} ${r} 0 ${large} 1 ${cx + r * Math.sin(a1 - 0.0001)} ${cy - r * Math.cos(a1 - 0.0001)}` }; });
-  const codeScore = (l: DIQEvent[]) => Object.entries(l.reduce<Record<string, DIQEvent[]>>((a, e) => { (a[e.code!] ??= []).push(e); return a; }, {})).map(([c, list]) => ({ c, n: list.length, sev: severity(list[0]), score: list.length * severity(list[0]) }));
+  const codeScore = (l: FleetEvent[]) => Object.entries(l.reduce<Record<string, FleetEvent[]>>((a, e) => { (a[e.code!] ??= []).push(e); return a; }, {})).map(([c, list]) => ({ c, n: list.length, sev: severity(list[0]), score: list.length * severity(list[0]) }));
   const topCodes = codeScore(mv(bm)).sort((a, b) => b.score - a.score).slice(0, 6);
   const prevScore = new Map(codeScore(mv(bmPrev)).map((x) => [x.c, x.score]));
   const maxScore = Math.max(1, ...topCodes.map((x) => x.score));
@@ -131,7 +131,7 @@ export default async function Companies({ searchParams }: { searchParams: Promis
 
   // Samsara heatmap per 1,000 mi
   const milesMonth = Math.max(1, drivers.reduce((s, d) => s + d.miles, 0) / 12);
-  const behaviours: [string, (e: DIQEvent) => boolean][] = [["Following distance", (e) => e.attributes.behavior === "following"], ["Harsh braking", (e) => e.attributes.behavior === "harsh_brake"], ["Speeding 15+", (e) => e.attributes.behavior === "speeding" && (e.attributes.mphOver ?? 0) >= 15], ["Phone use", (e) => e.attributes.behavior === "phone"], ["No seatbelt", (e) => e.attributes.behavior === "seatbelt"]];
+  const behaviours: [string, (e: FleetEvent) => boolean][] = [["Following distance", (e) => e.attributes.behavior === "following"], ["Harsh braking", (e) => e.attributes.behavior === "harsh_brake"], ["Speeding 15+", (e) => e.attributes.behavior === "speeding" && (e.attributes.mphOver ?? 0) >= 15], ["Phone use", (e) => e.attributes.behavior === "phone"], ["No seatbelt", (e) => e.attributes.behavior === "seatbelt"]];
   const heat = behaviours.map(([l, f]) => ({ l, v: months.map((m) => +((ev.filter((e) => e.type === "safety_event" && inMonth(e, m) && f(e)).length / milesMonth) * 1000).toFixed(2)) }));
   const heatMax = Math.max(0.01, ...heat.flatMap((h) => h.v));
 
@@ -139,7 +139,7 @@ export default async function Companies({ searchParams }: { searchParams: Promis
   const ends = drivers[0]?.monthly.map((x) => x.at) ?? [];
   const changes = drivers.map((d) => ({ d, ch: d.monthly[11]?.score != null && d.monthly[10]?.score != null ? d.monthly[11].score! - d.monthly[10].score! : 0 }))
     .filter((x) => x.ch).sort((a, b) => Math.abs(b.ch) - Math.abs(a.ch)).slice(0, 6)
-    .map((x) => ({ ...x, why: whyText(explainMove(ev.filter((e) => e.driverId === x.d.id), rs, ends[10], ends[11]), 1)[0] ?? "" }));
+    .map((x) => ({ ...x, why: whyText(explainMove(ev.filter((e) => e.driverId === x.d.id), rs, { from: ends[10], to: ends[11] }), 1)[0] ?? "" }));
 
   return (
     <div className="fade mx-auto max-w-7xl space-y-5">

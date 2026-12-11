@@ -1,5 +1,5 @@
 import { authorizedCron, SYSTEM_USER } from "@/notifications/system";
-import { dbConfigured, serviceDb } from "@/db/repo";
+import { isDbConfigured, serviceDb } from "@/db/repo";
 import { getModel } from "@/data/model";
 import { loadDatasetService } from "@/data/dataset";
 import { parseState } from "@/data/state";
@@ -9,7 +9,7 @@ export const maxDuration = 300;
 /** 1st of each month: freeze every driver's score into driver_scores_monthly (Monthly changes reads these). */
 export async function GET(req: Request) {
   if (!authorizedCron(req)) return new Response("Unauthorized", { status: 401 });
-  if (!dbConfigured()) return Response.json({ skipped: "no database" });
+  if (!isDbConfigured()) return Response.json({ skipped: "no database" });
   const db = serviceDb();
   const { data: rv } = await db.from("rule_versions").select("ruleset").order("version", { ascending: false }).limit(1).maybeSingle();
   const model = getModel({ ...parseState(), rules: rv?.ruleset as RuleSet | undefined }, SYSTEM_USER, await loadDatasetService());

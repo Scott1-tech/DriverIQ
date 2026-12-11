@@ -1,31 +1,33 @@
-import type { Band, Category, DIQEvent, LedgerLine, Tier } from "./types";
+import type { Band, Category, FleetEvent, IsoDateTime, LedgerLine, Tier, Validation } from "./types";
 import { CATEGORIES } from "./types";
 import type { RuleSet, RuleId } from "./rules";
 
 const DAY = 86_400_000;
-export const monthsBetween = (from: string, to: string) => (Date.parse(to) - Date.parse(from)) / (DAY * 30.4375);
+/** Months from `from` to `to` (negative if `to` is earlier). */
+export const monthsBetween = ({ from, to }: { from: IsoDateTime; to: IsoDateTime }) => (Date.parse(to) - Date.parse(from)) / (DAY * 30.4375);
 
 /** CSA time weight: 3 (<6 mo), 2 (6-12 mo), 1 (12-24 mo), 0 after. */
-export function csaTimeWeight(occurredAt: string, asOf: string): number {
-  const m = monthsBetween(occurredAt, asOf);
+export function csaTimeWeight(occurredAt: IsoDateTime, asOf: IsoDateTime): number {
+  const m = monthsBetween({ from: occurredAt, to: asOf });
   if (m < 6) return 3;
   if (m < 12) return 2;
   if (m < 24) return 1;
   return 0;
 }
 
-export function isTruckFault(e: DIQEvent, rs: RuleSet): boolean {
+export function isTruckFault(event: FleetEvent, rules: RuleSet): boolean {
+  const e = event, rs = rules;
   return e.type === "violation" && !!e.code && rs.truckFaultCodes.includes(e.code);
 }
 
 export interface ScoringContext {
-  asOf: string;
+  asOf: IsoDateTime;
   /** behaviour rates per 1,000 mi: driver and fleet. Rule 6. */
   driverMiles?: number;
   fleetHarshPer1k?: number;
 }
 
-function line(e: DIQEvent, rs: RuleSet, ruleId: RuleId | "none", category: Category, points: number, counted: boolean, reason: string, target: LedgerLine["target"] = "driver"): LedgerLine {
+function line(e: FleetEvent, rs: RuleSet, ruleId: RuleId | "none", category: Category, points: number, counted: boolean, reason: string, target: LedgerLine["target"] = "driver"): LedgerLine {
   return { eventId: e.id, ruleId, ruleVersion: rs.version, category, points: counted ? points : 0, counted, reason, date: e.occurredAt, proof: e.externalRef, target: counted ? target : "none" };
 }
 
@@ -33,14 +35,15 @@ function line(e: DIQEvent, rs: RuleSet, ruleId: RuleId | "none", category: Categ
  * Turn one event into zero or more ledger lines. Every fairness rule is applied here.
  * Lines with counted=false are kept so the ledger explains "not counted".
  */
-export function evaluateEvent(e: DIQEvent, rs: RuleSet, ctx: ScoringContext): LedgerLine[] {
+export function evaluateEvent(event: FleetEvent, rules: RuleSet, ctx: ScoringContext): LedgerLine[] {
+  const e = event, rs = rules;
   const R = rs.rules;
   // Rule 1: no proof, no points.
   if (!e.externalRef?.trim()) return [line(e, rs, "none", "compliance", 0, false, "No proof")];
   // Unmatched / needs review / voided never count.
   if (e.status !== "verified") return [line(e, rs, "none", "compliance", 0, false, e.status === "voided" ? "Voided" : "Not verified")];
   if (Date.parse(e.occurredAt) > Date.parse(ctx.asOf)) return [];
-  const age = monthsBetween(e.occurredAt, ctx.asOf);
+  const age = monthsBetween({ from: e.occurredAt, to: ctx.asOf });
   const expired = (id: RuleId) => age >= R[id].expiresMonths;
   const a = e.attributes;
 
@@ -114,12 +117,12 @@ export function evaluateEvent(e: DIQEvent, rs: RuleSet, ctx: ScoringContext): Le
 }
 
 /** Rule 6: harsh braking / following counted per 1,000 mi vs fleet average, -1 per step over. */
-export function harshRatePenalty(count: number, miles: number, fleetPer1k: number, rs: RuleSet): number {
-  if (miles < 1 || fleetPer1k <= 0) return 0;
-  const rate = (count / miles) * 1000;
-  if (rate <= fleetPer1k) return 0;
-  const steps = Math.floor((rate - fleetPer1k) / fleetPer1k) + 1; // one step per fleet-average over
-  return rs.rules.harsh_braking.points * steps;
+export function harshRatePenalty({ harshEvents, miles, fleetRatePer1000Miles }: { harshEvents: number; miles: number; fleetRatePer1000Miles: number }, rules: RuleSet): number {
+  if (miles < 1 || fleetRatePer1000Miles <= 0) return 0;
+  const rate = (harshEvents / miles) * 1000;
+  if (rate <= fleetRatePer1000Miles) return 0;
+  const steps = Math.floor((rate - fleetRatePer1000Miles) / fleetRatePer1000Miles) + 1; // one step per fleet-average over
+  return rules.rules.harsh_braking.points * steps;
 }
 
 export interface DriverScore {
@@ -136,18 +139,21 @@ export interface DriverInput {
   miles: number;
 }
 
-export function isNewDriver(d: DriverInput, rs: RuleSet, asOf: string): boolean {
+export function isNewDriver(driver: DriverInput, rules: RuleSet, asOf: IsoDateTime): boolean {
+  const d = driver, rs = rules;
   const days = (Date.parse(asOf) - Date.parse(d.hireDate)) / DAY;
   return days < rs.minDays && d.loadCount < rs.minLoads;
 }
 
-export function scoreDriver(d: DriverInput, events: DIQEvent[], rs: RuleSet, ctx: ScoringContext): DriverScore {
+export function scoreDriver(driver: DriverInput, events: FleetEvent[], rules: RuleSet, ctx: ScoringContext): DriverScore {
+  const d = driver;
+  const rs = rules;
   const ledger = events.flatMap((e) => evaluateEvent(e, rs, ctx));
   const harshCount = events.filter(
     (e) => e.status === "verified" && e.type === "safety_event" && (e.attributes.behavior === "harsh_brake" || e.attributes.behavior === "following") &&
-      monthsBetween(e.occurredAt, ctx.asOf) < rs.rules.harsh_braking.expiresMonths && monthsBetween(e.occurredAt, ctx.asOf) >= 0,
+      monthsBetween({ from: e.occurredAt, to: ctx.asOf }) < rules.rules.harsh_braking.expiresMonths && monthsBetween({ from: e.occurredAt, to: ctx.asOf }) >= 0,
   ).length;
-  const harsh = harshRatePenalty(harshCount, d.miles, ctx.fleetHarshPer1k ?? 0, rs);
+  const harsh = harshRatePenalty({ harshEvents: harshCount, miles: d.miles, fleetRatePer1000Miles: ctx.fleetHarshPer1k ?? 0 }, rs);
   if (harsh) ledger.push({ eventId: "rate:harsh", ruleId: "harsh_braking", ruleVersion: rs.version, category: "behaviour", points: harsh, counted: true, reason: "Rate over fleet", date: ctx.asOf, proof: "samsara:rate", target: "driver" });
 
   const categories = Object.fromEntries(CATEGORIES.map((c) => [c, 100])) as Record<Category, number>;
@@ -157,24 +163,29 @@ export function scoreDriver(d: DriverInput, events: DIQEvent[], rs: RuleSet, ctx
   return { total: isNew ? null : weightedTotal(categories, rs), categories, ledger, ruleVersion: rs.version, isNew };
 }
 
-export function weightedTotal(c: Record<Category, number>, rs: RuleSet): number {
-  return Math.round(CATEGORIES.reduce((s, k) => s + c[k] * rs.weights[k], 0) / 100);
+export function weightedTotal(categories: Record<Category, number>, rules: RuleSet): number {
+  return Math.round(CATEGORIES.reduce((s, k) => s + categories[k] * rules.weights[k], 0) / 100);
 }
 
-export function bandOf(score: number, rs: RuleSet): Band {
-  return score >= rs.bands.good ? "good" : score >= rs.bands.watch ? "watch" : "act";
+export function bandOf(score: number, rules: RuleSet): Band {
+  return score >= rules.bands.good ? "good" : score >= rules.bands.watch ? "watch" : "act";
 }
-export const tierOf = (score: number, rs: RuleSet): Tier => ({ good: "low", watch: "medium", act: "high" } as const)[bandOf(score, rs)];
+export const tierOf = (score: number, rules: RuleSet): Tier => ({ good: "low", watch: "medium", act: "high" } as const)[bandOf(score, rules)];
 
 /** Rule 8: a score never terminates anyone. "Act" only opens a review. */
-export function actionForBand(b: Band): "none" | "coaching" | "review" {
-  return b === "act" ? "review" : b === "watch" ? "coaching" : "none";
+export function actionForBand(band: Band): "none" | "coaching" | "review" {
+  return band === "act" ? "review" : band === "watch" ? "coaching" : "none";
 }
 
 export interface TerminationRequest { actorUserId?: string; reason?: string; signedOffBy?: string }
-export function validateTermination(t: TerminationRequest): string | null {
-  if (!t.actorUserId) return "A person must make the decision";
-  if (!t.reason || t.reason.trim().length < 10) return "Written reason required";
-  if (!t.signedOffBy || t.signedOffBy === t.actorUserId) return "Sign-off by a second person required";
-  return null;
+export function validateTermination(request: TerminationRequest): Validation {
+  if (!request.actorUserId) return { ok: false, reason: "A person must make the decision" };
+  if (!request.reason || request.reason.trim().length < 10) return { ok: false, reason: "Written reason required" };
+  if (!request.signedOffBy || request.signedOffBy === request.actorUserId) return { ok: false, reason: "Sign-off by a second person required" };
+  return { ok: true };
+}
+/** Throws with the reason when the request is not valid. */
+export function assertValidTermination(request: TerminationRequest): void {
+  const check = validateTermination(request);
+  if (!check.ok) throw new Error(check.reason);
 }

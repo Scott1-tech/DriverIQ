@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { load } from "@/data/session";
+import { loadPageContext } from "@/data/session";
 import { StateMap } from "@/components/StateMap";
 import { Card, Chip, Squares, Trend } from "@/components/ui";
 import { HBars, StackBars } from "@/components/Charts";
@@ -22,7 +22,7 @@ const DOW = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
 export default async function Patterns({ searchParams }: { searchParams: Promise<{ co?: string; state?: string; kind?: string }> }) {
   const { co, state: st, kind } = await searchParams;
-  const { model, user } = await load();
+  const { model, user } = await loadPageContext();
   const allowed = user.memberships.map((m) => m.company);
   const company = allowed.includes(co as CompanyId) ? (co as CompanyId) : undefined;
   const ev = model.verified.filter((e) => !company || e.companyId === company);
@@ -79,7 +79,7 @@ export default async function Patterns({ searchParams }: { searchParams: Promise
               </div>
               <HBars rows={sCodes.slice(0, 5).map(([c, n]) => ({ label: libEntry(c)?.description.split("–")[0] ?? c, value: n, href: `/codes?code=${encodeURIComponent(c)}` }))} />
               <ul className="max-h-40 space-y-1 overflow-y-auto text-xs">{sv.map((e) => <li key={e.id} className="flex gap-2"><span className="num text-slate-500">{e.occurredAt.slice(0, 10)}</span><Link href={`/inspections/${encodeURIComponent(e.externalRef)}`} className="font-mono text-sky-700">{e.externalRef}</Link><span className="truncate">{name(e.driverId)}</span></li>)}</ul>
-              <div className="flex gap-2"><form action={createTask.bind(null, company ?? sv[0]?.companyId ?? "PTG", "warn_drivers", `Warn drivers who run ${st} · ${sCodes[0]?.[0] ?? ""}`, undefined)}><button className="btn">Warn drivers</button></form>{sv.some((e) => isTruckFault(e, model.rs)) && <form action={createTask.bind(null, company ?? sv[0]?.companyId ?? "PTG", "notify_shop", `Shop: equipment violations in ${st}`, undefined)}><button className="btn btn-ghost">Notify shop</button></form>}</div>
+              <div className="flex gap-2"><form action={createTask.bind(null, { companyId: company ?? sv[0]?.companyId ?? "PTG", kind: "warn_drivers", title: `Warn drivers who run ${st} · ${sCodes[0]?.[0] ?? ""}` })}><button className="btn">Warn drivers</button></form>{sv.some((e) => isTruckFault(e, model.rs)) && <form action={createTask.bind(null, { companyId: company ?? sv[0]?.companyId ?? "PTG", kind: "notify_shop", title: `Shop: equipment violations in ${st}` })}><button className="btn btn-ghost">Notify shop</button></form>}</div>
             </div>
           ) : <div className="py-10 text-center text-sm text-slate-400">Click a state on the map</div>}
         </Card>
@@ -93,7 +93,7 @@ export default async function Patterns({ searchParams }: { searchParams: Promise
         </Card>
         <Card title="Fleet code trends · 30d vs 90d">
           <ul className="space-y-2">{findings.filter((f) => f.kind === "fleet_trend").map((f) => (
-            <li key={f.fingerprint} className="flex items-center gap-3 text-sm"><b>{f.keys.company}</b><Link href={`/codes?code=${encodeURIComponent(f.keys.code)}`} className="font-mono text-sky-700">{f.keys.code}</Link><span className="num ml-auto font-bold text-[var(--act)]">{f.count}</span><form action={createTask.bind(null, f.keys.company, "toolbox_talk", `Toolbox talk · ${f.keys.code}`, f.fingerprint)}><button className="pill bg-amber-50 text-[var(--watch)]">Toolbox talk</button></form></li>
+            <li key={f.fingerprint} className="flex items-center gap-3 text-sm"><b>{f.keys.company}</b><Link href={`/codes?code=${encodeURIComponent(f.keys.code)}`} className="font-mono text-sky-700">{f.keys.code}</Link><span className="num ml-auto font-bold text-[var(--act)]">{f.count}</span><form action={createTask.bind(null, { companyId: f.keys.company as CompanyId, kind: "toolbox_talk", title: `Toolbox talk · ${f.keys.code}`, findingFingerprint: f.fingerprint })}><button className="pill bg-amber-50 text-[var(--watch)]">Toolbox talk</button></form></li>
           ))}{!findings.some((f) => f.kind === "fleet_trend") && <li className="text-sm text-slate-400">None</li>}</ul>
         </Card>
       </div>

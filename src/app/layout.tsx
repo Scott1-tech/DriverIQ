@@ -2,7 +2,7 @@ import type { Metadata, Viewport } from "next";
 import "./globals.css";
 import { Nav } from "@/components/Nav";
 import { LiveRefresh } from "@/components/LiveRefresh";
-import { safeLoad } from "@/data/session";
+import { loadLayoutContext } from "@/data/session";
 import { ROLE_LABEL } from "@/data/state";
 
 export const metadata: Metadata = { title: "DriverIQ", description: "Driver safety and performance", manifest: "/manifest.webmanifest" };
@@ -29,7 +29,7 @@ function SetupNeeded({ message }: { message: string }) {
 }
 
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
-  const ctx = await safeLoad();
+  const ctx = await loadLayoutContext();
   if (ctx.kind !== "ok") {
     return (
       <html lang="en">

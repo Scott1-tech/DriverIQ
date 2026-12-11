@@ -1,5 +1,5 @@
 import { resolveEvent } from "@/domain/pipeline";
-import { dbConfigured, serviceDb } from "@/db/repo";
+import { isDbConfigured, serviceDb } from "@/db/repo";
 
 export const maxDuration = 300;
 const authorized = (req: Request) => !!process.env.CRON_SECRET && req.headers.get("authorization") === `Bearer ${process.env.CRON_SECRET}`;
@@ -7,7 +7,7 @@ const authorized = (req: Request) => !!process.env.CRON_SECRET && req.headers.ge
 /** Matches unmatched events to drivers/trucks. ≥0.95 auto-verifies; 0.70–0.94 → review queue; lower stays unmatched. */
 export async function GET(req: Request) {
   if (!authorized(req)) return new Response("Unauthorized", { status: 401 });
-  if (!dbConfigured()) return Response.json({ skipped: "no database" });
+  if (!isDbConfigured()) return Response.json({ skipped: "no database" });
   const db = serviceDb();
   const [{ data: evs }, { data: drv }, { data: un }, { data: asg }] = await Promise.all([
     db.from("events").select("*").eq("status", "unmatched").limit(5000),

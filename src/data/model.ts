@@ -2,7 +2,7 @@
 import { scoreDriver, bandOf, tierOf, evaluateEvent, type DriverScore } from "@/domain/scoring";
 import { FindingStore, runAllPatterns, type Finding } from "@/domain/patterns";
 import type { RuleSet } from "@/domain/rules";
-import { CATEGORIES, type Band, type Category, type CompanyId, type DIQEvent, type Tier } from "@/domain/types";
+import { CATEGORIES, type Band, type Category, type CompanyId, type FleetEvent, type Tier } from "@/domain/types";
 import { scopeRows, type User } from "@/domain/access";
 import { AS_OF as SAMPLE_AS_OF, CSA, CSA_THRESHOLDS, codeInfo, type Driver } from "./seed";
 import type { Dataset } from "./dataset";
@@ -16,7 +16,7 @@ export interface DriverView extends Driver {
   score: number | null; isNew: boolean; band: Band | null; tier: Tier | null; trend: number;
   categories: Record<Category, number>; monthly: { at: string; score: number | null }[]; result: DriverScore;
   counts: { inspections: number; clean: number; violations: number; disputed: number; accidents: number; preventable: number; claims: number; late: number; lateDriver: number; mvr: number; samsara: number };
-  per1k: Record<string, { driver: number; fleet: number }>;
+  ratePer1000Miles: Record<string, { driver: number; fleet: number }>;
 }
 
 export interface Alert {
@@ -25,11 +25,11 @@ export interface Alert {
   action: string; href: string; companyId: CompanyId; finding?: string;
 }
 
-function applyDecisions(events: DIQEvent[], s: AppState): DIQEvent[] {
+function applyDecisions(events: FleetEvent[], s: AppState): FleetEvent[] {
   return events.map((e) => {
     const d = s.decisions[e.id];
     if (!d) return e;
-    const n: DIQEvent = { ...e, attributes: { ...e.attributes } };
+    const n: FleetEvent = { ...e, attributes: { ...e.attributes } };
     if (d.fault) n.attributes.fault = d.fault;
     if (d.lateCause) n.attributes.lateCause = d.lateCause;
     if (d.dispute) { n.attributes.dispute = d.dispute; if (d.dispute === "won") n.status = "voided"; }
@@ -41,7 +41,15 @@ function applyDecisions(events: DIQEvent[], s: AppState): DIQEvent[] {
 
 const cache = new Map<string, ReturnType<typeof compute>>();
 let AS_OF = SAMPLE_AS_OF;
-export function getModel(s: AppState, user: User, ds: Dataset) {
+/**
+ * The read model every screen uses. Key fields:
+ * - `findings`: open + acknowledged only (what screens show); `allFindings`: every state.
+ * - `events`: everything the user may see incl. unmatched; `verified`: only what can count.
+ * - `alerts`: open alerts not marked done.
+ */
+export type FleetModel = ReturnType<typeof compute>;
+
+export function getModel(s: AppState, user: User, ds: Dataset): FleetModel {
   if (ds.source === "db") return compute(s, user, ds); // live data: always fresh
   const key = JSON.stringify([s.rules, s.decisions, s.done, s.findings, user.memberships]);
   if (!cache.has(key)) { if (cache.size > 50) cache.clear(); cache.set(key, compute(s, user, ds)); }
@@ -56,14 +64,14 @@ function compute(s: AppState, user: User, ds: Dataset) {
   const events = scopeRows(user, allEvents);
   const drivers = scopeRows(user, ds.drivers);
   const units = scopeRows(user, ds.units);
-  const byDriver = new Map<string, DIQEvent[]>();
+  const byDriver = new Map<string, FleetEvent[]>();
   for (const e of events) if (e.driverId) (byDriver.get(e.driverId) ?? byDriver.set(e.driverId, []).get(e.driverId)!).push(e);
 
   const harsh = events.filter((e) => e.status === "verified" && e.type === "safety_event" && (e.attributes.behavior === "harsh_brake" || e.attributes.behavior === "following")).length;
   const fleetMiles = drivers.reduce((a, d) => a + d.miles, 0) || 1;
   const fleetHarshPer1k = ((harsh / fleetMiles) * 1000) * 2; // 6-month window vs 12-month miles
 
-  const behaviorRate = (list: DIQEvent[], b: string, miles: number) => (list.filter((e) => e.type === "safety_event" && e.attributes.behavior === b).length / Math.max(1, miles)) * 1000;
+  const behaviorRate = (list: FleetEvent[], b: string, miles: number) => (list.filter((e) => e.type === "safety_event" && e.attributes.behavior === b).length / Math.max(1, miles)) * 1000;
   const fleetRates = Object.fromEntries(["speeding", "harsh_brake", "following", "phone"].map((b) => [b, behaviorRate(events, b, fleetMiles)]));
 
   const views: DriverView[] = drivers.map((d) => {
@@ -89,7 +97,7 @@ function compute(s: AppState, user: User, ds: Dataset) {
         late: loads.length, lateDriver: loads.filter((e) => e.attributes.lateCause === "driver").length,
         mvr: v("mvr_item").length, samsara: v("safety_event").length,
       },
-      per1k: Object.fromEntries(Object.keys(fleetRates).map((b) => [b, { driver: behaviorRate(evs, b, d.miles), fleet: fleetRates[b] }])),
+      ratePer1000Miles: Object.fromEntries(Object.keys(fleetRates).map((b) => [b, { driver: behaviorRate(evs, b, d.miles), fleet: fleetRates[b] }])),
     };
   });
 
@@ -109,13 +117,19 @@ function compute(s: AppState, user: User, ds: Dataset) {
 
   const alerts = buildAlerts(views, verified, findings.filter((f) => f.state === "open"), units.map((u) => u.id));
   const unitLedger = verified.flatMap((e) => evaluateEvent(e, rs, { asOf: AS_OF }).filter((l) => l.target === "unit").map((l) => ({ ...l, unitId: e.unitId!, event: e })));
-  return { allFindings, falseAlarm: store.falseAlarmRates(), asOf: AS_OF, source: ds.source, workOrders: ds.workOrders, notes: ds.notes, homeTrips: ds.homeTrips.filter((h) => drivers.some((d) => d.id === h.driverId)), rs, events, verified, drivers: views, units, findings, alerts: alerts.filter((a) => !s.done.includes(a.id)), doneCount: alerts.filter((a) => s.done.includes(a.id)).length, unitLedger, csa, fleetRates };
+  return {
+    /** Every pattern finding in every state (open, acknowledged, snoozed, resolved, dismissed). */
+    allFindings,
+    /** Share of findings marked "Not useful", per pattern kind (0–1). */
+    falseAlarm: store.falseAlarmRates(),
+    /** The reference date for every age/window calculation ("today"). */
+    asOf: AS_OF, source: ds.source, workOrders: ds.workOrders, notes: ds.notes, homeTrips: ds.homeTrips.filter((h) => drivers.some((d) => d.id === h.driverId)), rs, events, verified, drivers: views, units, findings, alerts: alerts.filter((a) => !s.done.includes(a.id)), doneCount: alerts.filter((a) => s.done.includes(a.id)).length, unitLedger, csa, fleetRates };
 }
 
-function buildAlerts(views: DriverView[], verified: DIQEvent[], findings: Finding[], unitIds: string[]): Alert[] {
+function buildAlerts(views: DriverView[], verified: FleetEvent[], findings: Finding[], unitIds: string[]): Alert[] {
   const out: Alert[] = [];
   const dv = new Map(views.map((v) => [v.id, v]));
-  const recent = (e: DIQEvent, days: number) => Date.parse(AS_OF) - Date.parse(e.occurredAt) < days * DAY;
+  const recent = (e: FleetEvent, days: number) => Date.parse(AS_OF) - Date.parse(e.occurredAt) < days * DAY;
   // Instant triggers
   for (const e of verified) {
     const d = e.driverId ? dv.get(e.driverId) : undefined;
