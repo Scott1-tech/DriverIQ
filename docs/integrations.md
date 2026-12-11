@@ -15,7 +15,7 @@ fetch → store raw (unchanged) → normalize (checked; bad rows set aside) → 
 - **Status:** the Connections page calls `health()` live, so each source turns green once its keys are set.
 - **No proof, no points:** a record that isn't matched to a driver never touches a score.
 
-**Current limit:** the sync runs as a *dry run*. It fetches and normalizes, but nothing is saved until the database (Supabase) is added. Live FMCSA BASICs are the exception: they show on the Overview right away.
+**Saving data:** once Supabase is set up (section 8), each sync saves raw records exactly as received, sets aside records that fail checks, and saves events marked as *unmatched*. If a record arrives twice unchanged, it is saved once. Without Supabase, the sync is a dry run that only reports counts.
 
 ## 2. Where secrets go
 
@@ -93,3 +93,20 @@ These follow the same pattern:
 ## 7. Vercel plan
 
 The 30-minute and hourly schedules need **Vercel Pro**, because Hobby runs scheduled jobs once a day at most. The web app itself runs on any plan.
+
+## 8. Database (Supabase)
+
+1. Create a project at supabase.com (Pro plan, so point-in-time recovery is available).
+2. Open **SQL Editor**, paste `supabase/migrations/20261211000000_init.sql` and run it. Or, with the Supabase command-line tool: `supabase link` and then `supabase db push`.
+3. Copy these from Project Settings → API into Vercel:
+   - `SUPABASE_URL`
+   - `SUPABASE_SERVICE_ROLE_KEY`: secret, used by the server only
+4. Redeploy. The sync routes then save to `raw_records`, `events`, `connections` (cursors) and `sync_runs`.
+
+**Security built into the schema:**
+- Every table has `company_id`, and row-level security only shows a user their own companies (`app_company_ids()`).
+- Decisions are limited by role: fault decisions by admin and safety manager, late-load causes also by dispatcher.
+- `audit_log` is written by triggers and can never be edited or deleted.
+- CDL numbers are stored encrypted.
+
+**Not done yet:** the screens still read sample data, and new records are not yet matched to drivers or scored automatically. Supabase sign-in also still has to be added.
