@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { basePoints, citationEffect, countdown, csaPoints, steps, timeWeight } from "./csa";
-import { CODE_LIBRARY_V1, CRASH_TYPES_V1, searchCodes } from "./codes";
+import { CODE_LIBRARY_V1, CRASH_TYPES_V1, parseAppendixA, searchCodes } from "./codes";
 import { driverTypes } from "./driverTypes";
 
 describe("CSA points", () => {
@@ -44,5 +44,15 @@ describe("driver types", () => {
     expect(driverTypes({ ...base, violations12: 3 })).toContain("many_violations");
     expect(driverTypes({ ...base, preventable24: 2, accidents12: 1 })).toEqual(expect.arrayContaining(["accident_prone", "accident_clean_insp"]));
     expect(driverTypes({ ...base, onTimePct: 85, daysOut: 30 })).toEqual(expect.arrayContaining(["late", "long_out"]));
+  });
+});
+
+describe("Appendix A loader", () => {
+  it("parses codes, keeps our meaning, marks truck codes", () => {
+    const rows = parseAppendixA('Section,Description,BASIC,Severity Weight,OOS\n393.9,"Inoperable required lamp",Vehicle Maint.,2,N\n392.2-SLLS4,Speeding 15+,Unsafe Driving,10,N\n', ["393.9"]);
+    expect(rows).toHaveLength(2);
+    expect(rows[0]).toMatchObject({ code: "393.9", on: "truck", severity: 2, basic: "Vehicle Maintenance" });
+    expect(rows[1].meaning).toBe(CODE_LIBRARY_V1.find((c) => c.code === "392.2-SLLS4")!.meaning);
+    expect(() => parseAppendixA("a,b\n1,2", [])).toThrow();
   });
 });

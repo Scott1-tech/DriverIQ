@@ -23,18 +23,36 @@ export async function currentUser(): Promise<{ user: User; state: AppState; live
   const sb = await userClient();
   const { data: auth } = await sb.auth.getUser();
   if (!auth.user) redirect("/login");
-  const [{ data: m }, { data: rv }] = await Promise.all([
+  const [{ data: m }, { data: rv }, { data: fa }] = await Promise.all([
     sb.from("memberships").select("company_id, role"),
     sb.from("rule_versions").select("ruleset").order("version", { ascending: false }).limit(1).maybeSingle(),
+    sb.from("finding_actions").select("fingerprint, state, not_useful, at").order("at", { ascending: true }),
   ]);
+  const findings: AppState["findings"] = {};
+  for (const r of fa ?? []) findings[r.fingerprint] = { state: r.state, notUseful: r.not_useful || !!findings[r.fingerprint]?.notUseful, at: r.at };
   const memberships = (m ?? []).map((x) => ({ company: x.company_id, role: x.role as Role }));
   const user: User = { id: auth.user.id, name: auth.user.email ?? "User", memberships };
   const top = memberships.reduce<Role>((best, x) => (RANK.indexOf(x.role) > RANK.indexOf(best) ? x.role : best), "viewer");
-  return { user, live: true, state: { ...state, role: top, companies: memberships.map((x) => x.company), rules: (rv?.ruleset as RuleSet | undefined) ?? state.rules } };
+  return { user, live: true, state: { ...state, findings, role: top, companies: memberships.map((x) => x.company), rules: (rv?.ruleset as RuleSet | undefined) ?? state.rules } };
+}
+
+let libLoadedAt = 0;
+async function refreshLibrary() {
+  if (Date.now() - libLoadedAt < 5 * 60_000) return;
+  libLoadedAt = Date.now();
+  try {
+    const { dbConfigured, latestLibrary } = await import("@/db/repo");
+    if (!dbConfigured()) return;
+    const { setActiveLibrary } = await import("@/domain/codes");
+    const lib = await latestLibrary();
+    setActiveLibrary({ version: lib.version, crashTypes: lib.crash.map((c) => c.label),
+      codes: lib.codes.map((c) => ({ code: c.code, description: c.description, basic: c.basic, severity: c.severity, oos: c.oos, on: c.counts_on, meaning: c.meaning ?? c.description, tips: (c.tips ?? ["", "", ""]) as [string, string, string] })) });
+  } catch { /* keep the built-in library */ }
 }
 
 export async function load() {
   const { user, state, live } = await currentUser();
+  if (live) await refreshLibrary();
   const ds = await loadDataset();
   return { state, user, live, model: getModel(state, user, ds) };
 }

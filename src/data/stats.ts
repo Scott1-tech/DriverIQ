@@ -4,13 +4,13 @@ import { driverTypes, type DriverType } from "@/domain/driverTypes";
 import { isTruckFault } from "@/domain/scoring";
 import { codeGroup } from "@/domain/patterns";
 import type { CompanyId, DIQEvent } from "@/domain/types";
-import { CODE_LIBRARY_V1 } from "@/domain/codes";
+import { activeLibrary } from "@/domain/codes";
 import type { getModel } from "./model";
 
 type Model = ReturnType<typeof getModel>;
 const DAY = 86_400_000;
 export const within = (e: { occurredAt: string }, asOf: string, days: number) => { const t = Date.parse(asOf) - Date.parse(e.occurredAt); return t >= 0 && t < days * DAY; };
-export const libEntry = (code?: string) => CODE_LIBRARY_V1.find((c) => c.code === code);
+export const libEntry = (code?: string) => activeLibrary().codes.find((c) => c.code === code);
 export const severity = (e: DIQEvent) => e.attributes.severity ?? libEntry(e.code)?.severity ?? 1;
 export const sevBand = (s: number) => (s >= 7 ? "severe" : s >= 4 ? "moderate" : "minor") as "severe" | "moderate" | "minor";
 const counted = (e: DIQEvent) => e.status === "verified" && e.attributes.dispute !== "won";
@@ -20,6 +20,7 @@ export function eventsFor(m: Model, company?: CompanyId) {
 }
 
 export function driverFacts(m: Model) {
+  const home = homeStats(m).per;
   const by = new Map<string, DIQEvent[]>();
   for (const e of m.verified) if (e.driverId) (by.get(e.driverId) ?? by.set(e.driverId, []).get(e.driverId)!).push(e);
   return new Map(m.drivers.map((d) => {
@@ -40,10 +41,10 @@ export function driverFacts(m: Model) {
       repeatCode12: [...groups.values()].some((n) => n >= 2),
       onTimePct, severeOrOos12: viol.filter((e) => severity(e) >= 7 || e.attributes.oos).length,
       severe12: viol.filter((e) => severity(e) >= 7).length, oos12: viol.filter((e) => e.attributes.oos).length,
-      daysOut: Math.max(0, Math.round(d.homeDays ? 120 / Math.max(1, d.homeDays / 6) : 0)),
+      daysOut: home.get(d.id)?.daysOutNow ?? 0,
       csaPoints: viol.reduce((s, v) => s + csaPoints({ severity: severity(v), oos: !!v.attributes.oos, occurredAt: v.occurredAt }, m.asOf), 0),
     };
-    return [d.id, { ...facts, types: driverTypes(facts) as DriverType[] }];
+    return [d.id, { ...facts, types: driverTypes(facts, m.rs.typeRules) as DriverType[] }];
   }));
 }
 
@@ -61,7 +62,7 @@ export function scorecard(m: Model, company?: CompanyId) {
   return {
     drivers: ds.length, avg: scored.length ? Math.round(scored.reduce((a, d) => a + d.score!, 0) / scored.length) : null,
     viol100: insp ? +(100 * viol.length / insp).toFixed(1) : 0, prevPerM: miles ? +(prev / (miles / 1e6)).toFixed(2) : 0,
-    oos: viol.filter((e) => e.attributes.oos).length, daysOut: ds.length ? Math.round(ds.reduce((a, d) => a + Math.max(0, 70 - d.homeDays), 0) / ds.length) : 0, csaStatus,
+    oos: viol.filter((e) => e.attributes.oos).length, daysOut: homeStats(m, new Set(ds.map((d) => d.id))).avgOut, csaStatus,
   };
 }
 
@@ -69,3 +70,53 @@ export function monthKeys(asOf: string, n = 12) {
   return Array.from({ length: n }, (_, i) => { const d = new Date(asOf); d.setUTCDate(1); d.setUTCMonth(d.getUTCMonth() - (n - 1 - i)); return d.toISOString().slice(0, 7); });
 }
 export const monthOf = (iso: string) => iso.slice(0, 7);
+
+/** Home time from DataTruck trips (left home → back home). */
+export function homeStats(m: Model, driverIds?: Set<string>) {
+  const now = Date.parse(m.asOf);
+  const trips = m.homeTrips.filter((t) => !driverIds || driverIds.has(t.driverId));
+  const byDriver = new Map<string, typeof trips>();
+  for (const t of trips) (byDriver.get(t.driverId) ?? byDriver.set(t.driverId, []).get(t.driverId)!).push(t);
+  const per = [...byDriver.entries()].map(([id, ts]) => {
+    const sorted = [...ts].sort((a, b) => a.left.localeCompare(b.left));
+    const current = sorted[sorted.length - 1];
+    const lastBack = sorted.filter((t) => t.back).map((t) => Date.parse(t.back!)).sort((a, b) => b - a)[0];
+    const atHome = !!current?.back && Date.parse(current.back) <= now;
+    const daysOutNow = current && !current.back ? Math.round((now - Date.parse(current.left)) / DAY) : 0;
+    const in90 = sorted.filter((t) => t.back && now - Date.parse(t.back) < 90 * DAY);
+    const outDays = in90.map((t) => (Date.parse(t.back!) - Date.parse(t.left)) / DAY);
+    const homeGaps = sorted.slice(1).map((t, i) => (sorted[i].back ? (Date.parse(t.left) - Date.parse(sorted[i].back!)) / DAY : null)).filter((x): x is number => x != null && x >= 0);
+    return { id, atHome: atHome && daysOutNow === 0, daysOutNow, sinceHome: lastBack ? Math.round((now - lastBack) / DAY) : 999, trips90: in90.length,
+      avgOut: outDays.length ? outDays.reduce((a, b) => a + b, 0) / outDays.length : 0, avgHome: homeGaps.length ? homeGaps.reduce((a, b) => a + b, 0) / homeGaps.length : 0, sorted };
+  });
+  const avg = (xs: number[]) => (xs.length ? +(xs.reduce((a, b) => a + b, 0) / xs.length).toFixed(1) : 0);
+  // safety events per 1,000 mi by week on the road
+  const weekly = [0, 0, 0, 0, 0], exposure = [0, 0, 0, 0, 0];
+  for (const p of per) {
+    const d = m.drivers.find((x) => x.id === p.id); if (!d) continue;
+    const milesPerWeek = d.miles / 52;
+    for (const t of p.sorted) {
+      const end = t.back ? Date.parse(t.back) : now, start = Date.parse(t.left);
+      for (let w = 0; w < 5; w++) if (start + w * 7 * DAY < end) exposure[w] += milesPerWeek;
+    }
+  }
+  const perMap = new Map(per.map((p) => [p.id, p]));
+  for (const e of m.verified) {
+    if (e.type !== "safety_event" || !e.driverId || (driverIds && !driverIds.has(e.driverId))) continue;
+    const p = perMap.get(e.driverId); if (!p) continue;
+    const t = Date.parse(e.occurredAt);
+    const trip = p.sorted.find((x) => Date.parse(x.left) <= t && t <= (x.back ? Date.parse(x.back) : now));
+    if (trip) weekly[Math.min(4, Math.floor((t - Date.parse(trip.left)) / (7 * DAY)))]++;
+  }
+  const req = trips.filter((t) => now - Date.parse(t.left) < 90 * DAY);
+  return {
+    per: perMap,
+    atHome: per.filter((p) => p.atHome).length, avgOut: avg(per.map((p) => p.avgOut)), avgHome: avg(per.map((p) => p.avgHome)),
+    tripsPerDriver: avg(per.map((p) => p.trips90)), out28: per.filter((p) => p.daysOutNow >= 28).length, notHome60: per.filter((p) => p.sinceHome >= 60).length,
+    tripHist: [0, 1, 2, 3, 4].map((n) => per.filter((p) => (n === 4 ? p.trips90 >= 4 : p.trips90 === n)).length),
+    homeHist: [[0, 2], [2, 3], [3, 4], [4, 99]].map(([a, b]) => per.filter((p) => p.avgHome >= a && p.avgHome < b).length),
+    perWeek: weekly.map((n, i) => +(exposure[i] ? (1000 * n) / exposure[i] : 0).toFixed(2)),
+    requests: { on_time: req.filter((t) => t.request === "on_time").length, moved_later: req.filter((t) => t.request === "moved_later").length, open: req.filter((t) => t.request === "open").length },
+    watch: per.filter((p) => p.daysOutNow >= 28 || p.sinceHome >= 60).sort((a, b) => b.daysOutNow - a.daysOutNow).slice(0, 6),
+  };
+}

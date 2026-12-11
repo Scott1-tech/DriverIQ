@@ -128,3 +128,27 @@ export async function saveCoachingSheet(companyId: string, driverId: string | nu
   const { error } = await db().from("coaching_sheets").insert({ company_id: companyId, driver_id: driverId, code, created_by: userId });
   if (error) throw error;
 }
+export async function insertTask(t: { company_id: string; kind: string; title: string; finding?: string; created_by: string }) {
+  const { error } = await db().from("tasks").insert(t); if (error) throw error;
+}
+export async function insertFindingAction(a: { fingerprint: string; company_id: string; state: string; not_useful: boolean; by_user: string }) {
+  const { error } = await db().from("finding_actions").insert(a); if (error) throw error;
+}
+export async function auditRow(actor: string, company: string | null, what: string) {
+  await db().from("audit_log").insert({ actor: /^[0-9a-f-]{36}$/.test(actor) ? actor : null, company_id: company, table_name: "app", op: "NOTE", row_data: { what } });
+}
+export async function latestLibrary() {
+  const sb = db();
+  const { data: v } = await sb.from("code_library").select("version").order("version", { ascending: false }).limit(1).maybeSingle();
+  const { data: cv } = await sb.from("crash_type_list").select("version").order("version", { ascending: false }).limit(1).maybeSingle();
+  const codes = v ? (await sb.from("code_library").select("*").eq("version", v.version).limit(5000)).data ?? [] : [];
+  const crash = cv ? (await sb.from("crash_type_list").select("*").eq("version", cv.version).order("idx")).data ?? [] : [];
+  return { version: Math.max(v?.version ?? 1, cv?.version ?? 1), codes, crash };
+}
+export async function saveLibrary(version: number, codes: { code: string; description: string; basic: string; severity: number; oos: boolean; on: string; meaning: string; tips: string[] }[]) {
+  const rows = codes.map((c) => ({ version, code: c.code, description: c.description, basic: c.basic, severity: c.severity, oos: c.oos, counts_on: c.on, meaning: c.meaning, tips: c.tips }));
+  for (let i = 0; i < rows.length; i += 500) { const { error } = await db().from("code_library").upsert(rows.slice(i, i + 500)); if (error) throw error; }
+}
+export async function saveCrashTypes(version: number, list: string[]) {
+  const { error } = await db().from("crash_type_list").upsert(list.map((label, idx) => ({ version, idx, label }))); if (error) throw error;
+}

@@ -1,11 +1,32 @@
 {
   "crons": [
-    { "path": "/api/sync/samsara", "schedule": "*/10 * * * *" },
-    { "path": "/api/sync/datatruck", "schedule": "*/15 * * * *" },
-    { "path": "/api/sync/sambasafety", "schedule": "23 * * * *" },
-    { "path": "/api/sync/fmcsa", "schedule": "17 7 * * *" },
-    { "path": "/api/jobs/match", "schedule": "*/15 * * * *" },
-    { "path": "/api/alerts/dispatch", "schedule": "*/15 * * * *" },
-    { "path": "/api/alerts/digest", "schedule": "2 * * * *" }
+    {
+      "path": "/api/sync/samsara",
+      "schedule": "*/10 * * * *"
+    },
+    {
+      "path": "/api/sync/datatruck",
+      "schedule": "*/15 * * * *"
+    },
+    {
+      "path": "/api/sync/sambasafety",
+      "schedule": "23 * * * *"
+    },
+    {
+      "path": "/api/sync/fmcsa",
+      "schedule": "17 7 * * *"
+    },
+    {
+      "path": "/api/jobs/match",
+      "schedule": "*/15 * * * *"
+    },
+    {
+      "path": "/api/alerts/dispatch",
+      "schedule": "*/15 * * * *"
+    },
+    {
+      "path": "/api/jobs/freeze-monthly",
+      "schedule": "5 6 1 * *"
+    }
   ]
 }

@@ -1,5 +1,7 @@
 import { load } from "@/data/session";
-import { resetDemo, saveSettings, setRole, signOut, verifyCompany } from "../actions";
+import { loadCodeLibrary, loadCrashTypes, resetDemo, saveSettings, setRole, signOut, verifyCompany } from "../actions";
+import { activeLibrary } from "@/domain/codes";
+import { DEFAULT_TYPE_RULES } from "@/domain/driverTypes";
 import { CARRIERS } from "@/domain/companies";
 import { Card } from "@/components/ui";
 import { WeightsTotal, PatternPreview } from "./Preview";
@@ -96,8 +98,27 @@ export default async function Settings() {
               </ul>
             </Card>
           </div>
+          <Card title="Driver type rules">
+            <div className="grid gap-3 text-sm sm:grid-cols-2 lg:grid-cols-4">
+              {([["t_many", "Many violations · min", "manyViolations"], ["t_acc", "Accident-prone · preventable", "accidentProne"], ["t_late", "Late-load · on-time below %", "lateBelow"], ["t_out", "Long time out · days", "longOut"]] as const).map(([n, l, k]) => (
+                <label key={n} className="grid gap-1">{l}<input name={n} type="number" min={1} defaultValue={(rs.typeRules ?? DEFAULT_TYPE_RULES)[k]} className="input num" /></label>
+              ))}
+            </div>
+          </Card>
           <div className="sticky bottom-4 flex justify-end"><button className="btn shadow-lg">Save → new version, re-score all</button></div>
         </form>
+      )}
+
+      {admin && (
+        <div className="grid gap-5 lg:grid-cols-2">
+          <Card title="Code library" right={<span className="pill bg-slate-100">v{activeLibrary().version} · {activeLibrary().codes.length} codes</span>}>
+            <form action={loadCodeLibrary} className="flex flex-wrap items-center gap-2 text-sm"><input type="file" name="file" accept=".csv,text/csv" required /><button className="btn" disabled={!live}>Load FMCSA Appendix A</button></form>
+            <div className="mt-2 text-xs text-slate-500">New version · everyone re-scored · change logged</div>
+          </Card>
+          <Card title="Crash type list" right={<span className="pill bg-slate-100">{activeLibrary().crashTypes.length} types</span>}>
+            <form action={loadCrashTypes} className="space-y-2"><textarea name="list" required className="input h-24 text-xs" defaultValue={activeLibrary().crashTypes.join("\n")} /><button className="btn" disabled={!live}>Save as new version</button></form>
+          </Card>
+        </div>
       )}
 
       <div className="grid gap-5 lg:grid-cols-2">

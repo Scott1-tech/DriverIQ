@@ -13,7 +13,8 @@ export default async function Review({ searchParams }: { searchParams: Promise<{
   const lates = model.verified.filter((e) => e.type === "load" && e.attributes.late && !e.attributes.lateCause);
   const disputes = model.verified.filter((e) => e.type === "violation" && e.attributes.dispute === "open");
   const name = (id?: string) => model.drivers.find((d) => d.id === id)?.name ?? "–";
-  const tabs = [["match", "Unsure matches", matches.length], ["fault", "Accident fault", faults.length], ["late", "Late-load cause", lates.length], ["dispute", "Open disputes", disputes.length]] as const;
+  const tasks = state.tasks ?? [];
+  const tabs = [["match", "Unsure matches", matches.length], ["fault", "Accident fault", faults.length], ["late", "Late-load cause", lates.length], ["dispute", "Open disputes", disputes.length], ["tasks", "Tasks", tasks.length]] as const;
   const Btn = ({ id, d, label, ghost }: { id: string; d: object; label: string; ghost?: boolean }) => ro ? null : <form action={decide.bind(null, id, d)}><button className={`btn ${ghost ? "btn-ghost" : ""} px-3 py-1.5`}>{label}</button></form>;
   return (
     <div className="fade mx-auto max-w-6xl space-y-5">
@@ -43,6 +44,9 @@ export default async function Review({ searchParams }: { searchParams: Promise<{
           {tab === "dispute" && disputes.map((e) => (
             <tr key={e.id}><td className="num">{e.occurredAt.slice(0, 10)}</td><td><Link href={`/proof/${e.id}`} className="font-semibold text-sky-700">{e.externalRef}</Link><div className="text-xs text-slate-500">{name(e.driverId)} · {e.code} · DataQs</div></td>
               <td><div className="flex gap-2"><Btn id={e.id} d={{ dispute: "won" }} label="Driver won" /><Btn id={e.id} d={{ dispute: "lost" }} label="Upheld" ghost /></div></td></tr>
+          ))}
+          {tab === "tasks" && tasks.map((t, i) => (
+            <tr key={i}><td className="num">{t.at.slice(0, 10)}</td><td><span className="pill bg-slate-100">{t.kind.replace("_", " ")}</span></td><td>{t.title}</td><td>{t.finding && <Link href={`/findings/${encodeURIComponent(t.finding)}`} className="text-xs font-semibold text-sky-700">Evidence</Link>}</td></tr>
           ))}
         </tbody></table></div>
       </Card>

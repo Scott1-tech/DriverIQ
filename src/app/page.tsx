@@ -9,6 +9,7 @@ import { CSA_THRESHOLDS } from "@/data/seed";
 import type { CompanyId } from "@/domain/types";
 import { liveCsa } from "@/data/live";
 import { OverviewMore } from "@/components/OverviewMore";
+import { DeliveryStats } from "@/components/HomeAndDelivery";
 import { CARRIERS } from "@/domain/companies";
 
 const DAY = 86_400_000;
@@ -108,7 +109,7 @@ export default async function Overview({ searchParams }: { searchParams: SP }) {
         </Card>
       </div>
 
-      <div className="grid gap-5 lg:grid-cols-[3fr_2fr]">
+      <div className="grid gap-5 lg:grid-cols-2">
         <Card title="Violations by state · 90d">
           <div className="grid gap-4 sm:grid-cols-[2fr_1fr]">
             <StateMap counts={byState} />
@@ -122,6 +123,9 @@ export default async function Overview({ searchParams }: { searchParams: SP }) {
             </div>
           </div>
         </Card>
+        <DeliveryStats model={model} company={company} allowed={allowed} />
+      </div>
+      <div className="grid gap-5 lg:grid-cols-2">
         <Card title="Drivers" right={<div className="flex gap-1"><Chip href={q("tab=attention")} active={tab !== "top"}>Needs attention</Chip><Chip href={q("tab=top")} active={tab === "top"}>Top 5</Chip></div>}>
           <ul className="space-y-2">
             {list.map((d) => (

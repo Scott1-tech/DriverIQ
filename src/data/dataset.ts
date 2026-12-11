@@ -1,9 +1,9 @@
 import "server-only";
 import type { DIQEvent } from "@/domain/types";
-import { SEED, type Driver, type Note, type Unit, type WorkOrder } from "./seed";
+import { SEED, type Driver, type HomeTrip, type Note, type Unit, type WorkOrder } from "./seed";
 import { authConfigured, userClient } from "@/lib/supabase";
 
-export interface Dataset { drivers: Driver[]; units: Unit[]; events: DIQEvent[]; workOrders: WorkOrder[]; notes: Note[]; source: "db" | "sample" }
+export interface Dataset { drivers: Driver[]; units: Unit[]; events: DIQEvent[]; workOrders: WorkOrder[]; notes: Note[]; homeTrips: HomeTrip[]; source: "db" | "sample" }
 export const SAMPLE: Dataset = { ...SEED, source: "sample" };
 
 const initials = (n: string) => n.split(/\s+/).map((p) => p[0] ?? "").join("").slice(0, 2).toUpperCase();
@@ -33,6 +33,7 @@ async function readAll(sb: any): Promise<Dataset> {
   if (err) throw new Error(`Database read failed: ${err.message}`);
   return {
     source: "db",
+    homeTrips: [], // filled from DataTruck home-time once its endpoint is confirmed
     drivers: (d.data ?? []).map((r: any) => ({
       id: r.id, companyId: r.company_id, name: r.full_name, initials: initials(r.full_name), unitId: r.current_unit_id ?? "", cdl: "", cdlState: r.cdl_state ?? "",
       hireDate: r.hire_date ?? new Date().toISOString().slice(0, 10), nextReview: r.next_review ?? "", loads: r.loads_12m, miles: r.miles_12m, homeDays: r.home_days,

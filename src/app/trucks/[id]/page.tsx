@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { load } from "@/data/session";
 import { codeInfo } from "@/data/seed";
 import { Card, Tile } from "@/components/ui";
+import { createTask } from "../../actions";
 
 export default async function Truck({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
@@ -31,7 +32,7 @@ export default async function Truck({ params }: { params: Promise<{ id: string }
           {lines.map((l) => <tr key={l.eventId}><td className="num">{l.date.slice(0, 10)}</td><td>{codeInfo(l.event.code)?.label} <span className="text-xs text-slate-400">{l.event.code}</span></td><td>{l.event.state}</td><td>{model.drivers.find((d) => d.id === l.event.driverId)?.name}</td><td><Link href={`/proof/${l.eventId}`} className="text-xs font-semibold text-sky-700">{l.proof}</Link></td><td className="num text-right font-bold text-[var(--act)]">{l.points}</td></tr>)}
         </tbody></table></div>
       </Card>
-      <Card title="Shop work orders">
+      <Card title="Shop work orders" right={<form action={createTask.bind(null, u.companyId, "work_order", `Work order · truck ${u.number}${findings[0] ? ` · ${findings[0].keys.code}` : ""}`, findings[0]?.fingerprint)}><button className="btn px-3 py-1.5">Open work order</button></form>}>
         <ul className="divide-y divide-slate-100">{wos.map((w) => <li key={w.id} className="flex items-center gap-3 py-2 text-sm"><b>{w.id}</b><span className="flex-1">{w.title}</span><span className="num text-slate-500">{w.openedAt}</span><span className={`pill ${w.closedAt ? "bg-green-50 text-[var(--good)]" : "bg-amber-50 text-[var(--watch)]"}`}>{w.closedAt ? "Closed" : "Open"}</span></li>)}{!wos.length && <li className="py-2 text-sm text-slate-400">None</li>}</ul>
       </Card>
     </div>

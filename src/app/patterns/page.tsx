@@ -8,6 +8,7 @@ import { isTruckFault } from "@/domain/scoring";
 import { libEntry, monthKeys, monthOf, scorecard, severity, within } from "@/data/stats";
 import { COMPANIES, type CompanyId } from "@/domain/types";
 import type { PatternKind } from "@/domain/patterns";
+import { createTask } from "../actions";
 
 const KINDS: { k: PatternKind; label: string; rule: (m: ReturnType<typeof Object>) => string }[] = [
   { k: "state_hot_spot", label: "State hot spots", rule: (p) => `≥${p.stateHotSpot.minEvents} · ≥${p.stateHotSpot.minDrivers} drivers · 90d` },
@@ -57,7 +58,7 @@ export default async function Patterns({ searchParams }: { searchParams: Promise
 
   return (
     <div className="fade mx-auto max-w-7xl space-y-5">
-      <div className="flex flex-wrap items-center justify-between gap-3"><h1 className="text-2xl font-bold">Patterns</h1><CompanySwitch current={company} base="/patterns" allowed={allowed} /></div>
+      <div className="flex flex-wrap items-center justify-between gap-3"><h1 className="text-2xl font-bold">Patterns</h1><div className="flex items-center gap-2"><form action="/inspections"><input name="q" placeholder="Find inspection · report, VIN, plate" className="input w-64" /></form><CompanySwitch current={company} base="/patterns" allowed={allowed} /></div></div>
       <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
         {KINDS.map((k) => { const n = findings.filter((f) => f.kind === k.k).length; return (
           <Link key={k.k} href={q({ kind: kind === k.k ? undefined : k.k })} className={`card p-4 ${kind === k.k ? "ring-2 ring-[var(--navy)]" : ""}`}>
@@ -78,7 +79,7 @@ export default async function Patterns({ searchParams }: { searchParams: Promise
               </div>
               <HBars rows={sCodes.slice(0, 5).map(([c, n]) => ({ label: libEntry(c)?.description.split("–")[0] ?? c, value: n, href: `/codes?code=${encodeURIComponent(c)}` }))} />
               <ul className="max-h-40 space-y-1 overflow-y-auto text-xs">{sv.map((e) => <li key={e.id} className="flex gap-2"><span className="num text-slate-500">{e.occurredAt.slice(0, 10)}</span><Link href={`/inspections/${encodeURIComponent(e.externalRef)}`} className="font-mono text-sky-700">{e.externalRef}</Link><span className="truncate">{name(e.driverId)}</span></li>)}</ul>
-              <div className="flex gap-2"><button className="btn" disabled>Warn drivers</button>{sv.some((e) => isTruckFault(e, model.rs)) && <button className="btn btn-ghost" disabled>Notify shop</button>}</div>
+              <div className="flex gap-2"><form action={createTask.bind(null, company ?? sv[0]?.companyId ?? "PTG", "warn_drivers", `Warn drivers who run ${st} · ${sCodes[0]?.[0] ?? ""}`, undefined)}><button className="btn">Warn drivers</button></form>{sv.some((e) => isTruckFault(e, model.rs)) && <form action={createTask.bind(null, company ?? sv[0]?.companyId ?? "PTG", "notify_shop", `Shop: equipment violations in ${st}`, undefined)}><button className="btn btn-ghost">Notify shop</button></form>}</div>
             </div>
           ) : <div className="py-10 text-center text-sm text-slate-400">Click a state on the map</div>}
         </Card>
@@ -92,7 +93,7 @@ export default async function Patterns({ searchParams }: { searchParams: Promise
         </Card>
         <Card title="Fleet code trends · 30d vs 90d">
           <ul className="space-y-2">{findings.filter((f) => f.kind === "fleet_trend").map((f) => (
-            <li key={f.fingerprint} className="flex items-center gap-3 text-sm"><b>{f.keys.company}</b><Link href={`/codes?code=${encodeURIComponent(f.keys.code)}`} className="font-mono text-sky-700">{f.keys.code}</Link><span className="num ml-auto font-bold text-[var(--act)]">{f.count}</span><span className="pill bg-amber-50 text-[var(--watch)]">Toolbox talk</span></li>
+            <li key={f.fingerprint} className="flex items-center gap-3 text-sm"><b>{f.keys.company}</b><Link href={`/codes?code=${encodeURIComponent(f.keys.code)}`} className="font-mono text-sky-700">{f.keys.code}</Link><span className="num ml-auto font-bold text-[var(--act)]">{f.count}</span><form action={createTask.bind(null, f.keys.company, "toolbox_talk", `Toolbox talk · ${f.keys.code}`, f.fingerprint)}><button className="pill bg-amber-50 text-[var(--watch)]">Toolbox talk</button></form></li>
           ))}{!findings.some((f) => f.kind === "fleet_trend") && <li className="text-sm text-slate-400">None</li>}</ul>
         </Card>
       </div>
@@ -131,7 +132,7 @@ export default async function Patterns({ searchParams }: { searchParams: Promise
               <span className="flex gap-1">{l.map((e) => <Link key={e.id} href={`/inspections/${encodeURIComponent(e.externalRef)}`} title={e.occurredAt.slice(0, 10)} className="h-3 w-3 rounded-full bg-[var(--act)]" />)}</span></li>
           ); })}</ul>
         </Card>
-        <Card title="Open findings">
+        <Card title="Open findings" right={<span className="text-[11px] text-slate-400">false alarms: {Object.entries(model.falseAlarm).filter(([, v]) => v > 0).map(([k, v]) => `${k.split("_")[0]} ${Math.round(v * 100)}%`).join(" · ") || "none"}</span>}>
           <ul className="max-h-80 divide-y divide-slate-100 overflow-y-auto text-sm">{findings.filter((f) => !kind || f.kind === kind).slice(0, 60).map((f) => (
             <li key={f.fingerprint} className="flex items-center gap-2 py-2"><span className="pill bg-slate-100 text-xs">{f.kind.replace("_", " ")}</span><span className="truncate">{Object.values(f.keys).map((x) => (x.startsWith("D") && x.length === 4 ? name(x) : x)).join(" · ")}</span><b className="num ml-auto">{f.count}</b><Link href={`/findings/${encodeURIComponent(f.fingerprint)}`} className="text-xs font-semibold text-sky-700">Evidence</Link></li>
           ))}</ul>

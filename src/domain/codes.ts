@@ -2,6 +2,7 @@
 export interface CodeEntry { code: string; description: string; basic: "Unsafe Driving" | "Hours of Service" | "Driver Fitness" | "Drugs/Alcohol" | "Vehicle Maintenance" | "Hazmat" | "Crash"; severity: number; oos: boolean; on: "driver" | "truck"; meaning: string; tips: [string, string, string] }
 export const normalizeCode = (s: string) => s.toLowerCase().replace(/[\s.\-()[\]]/g, "");
 export function searchCodes(lib: CodeEntry[], q: string): CodeEntry[] {
+  lib = lib === CODE_LIBRARY_V1 ? ACTIVE.codes : lib;
   const n = normalizeCode(q);
   if (!n) return lib;
   const words = q.toLowerCase().split(/\s+/).filter(Boolean);
@@ -35,3 +36,29 @@ export const CRASH_TYPES_V1 = [
   "Rear-ended by a vehicle while stopped in traffic", "Struck by a vehicle backing", "Struck by a vehicle passing or changing lanes illegally",
   "Struck by a vehicle running a red light or stop sign", "Struck by an unattended rolling vehicle", "Struck by a vehicle fleeing police", "Other: struck by another motorist",
 ] as const;
+
+/** Active library (versioned). The server replaces it when an admin loads FMCSA Appendix A. */
+let ACTIVE: { version: number; codes: CodeEntry[]; crashTypes: string[] } = { version: 1, codes: CODE_LIBRARY_V1, crashTypes: [...CRASH_TYPES_V1] };
+export const activeLibrary = () => ACTIVE;
+export function setActiveLibrary(v: { version: number; codes?: CodeEntry[]; crashTypes?: string[] }) {
+  ACTIVE = { version: v.version, codes: v.codes?.length ? v.codes : ACTIVE.codes, crashTypes: v.crashTypes?.length ? v.crashTypes : ACTIVE.crashTypes };
+}
+
+const BASIC_NAMES: [RegExp, CodeEntry["basic"]][] = [[/unsafe/i, "Unsafe Driving"], [/hours|hos/i, "Hours of Service"], [/fitness/i, "Driver Fitness"], [/drug|alcohol|controlled/i, "Drugs/Alcohol"], [/maint/i, "Vehicle Maintenance"], [/haz|hm/i, "Hazmat"], [/crash/i, "Crash"]];
+function cells(line: string) { const out: string[] = []; let cur = "", q = false; for (const ch of line) { if (ch === '"') q = !q; else if (ch === "," && !q) { out.push(cur); cur = ""; } else cur += ch; } out.push(cur); return out.map((c) => c.trim()); }
+
+/** Pure: FMCSA SMS Appendix A CSV → code entries. Keeps our plain-English meaning/tips where we have them. */
+export function parseAppendixA(text: string, truckCodes: string[]): CodeEntry[] {
+  const lines = text.replace(/^\uFEFF/, "").split(/\r?\n/).filter((l) => l.trim());
+  const head = cells(lines[0] ?? "").map((h) => h.toLowerCase());
+  const col = (re: RegExp) => head.findIndex((h) => re.test(h));
+  const iC = col(/code|section/), iD = col(/desc/), iB = col(/basic/), iS = col(/severity|weight/), iO = col(/oos|out.of.service/);
+  if (iC < 0 || iD < 0 || iS < 0) throw new Error("Need code, description and severity columns");
+  const known = new Map(CODE_LIBRARY_V1.map((c) => [c.code, c]));
+  return lines.slice(1).map(cells).filter((c) => c[iC]).map((c) => {
+    const code = c[iC].replace(/\s+/g, ""), k = known.get(code);
+    const basic = BASIC_NAMES.find(([re]) => re.test(c[iB] ?? ""))?.[1] ?? k?.basic ?? "Unsafe Driving";
+    return { code, description: c[iD], basic, severity: Number(c[iS]) || 1, oos: iO >= 0 ? /^(y|yes|true|1)$/i.test(c[iO]) : !!k?.oos,
+      on: truckCodes.includes(code) || basic === "Vehicle Maintenance" ? "truck" : "driver", meaning: k?.meaning ?? c[iD], tips: k?.tips ?? ["Review this rule with the driver", "Check it at every pre-trip", "Ask safety if unsure"] } as CodeEntry;
+  });
+}

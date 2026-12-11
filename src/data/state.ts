@@ -20,6 +20,8 @@ export const AppStateSchema = z.object({
   rules: z.any().optional(), // RuleSet override (versioned)
   done: z.array(z.string()).default([]),
   decisions: z.record(z.string(), DecisionSchema).default({}),
+  tasks: z.array(z.object({ at: z.string(), kind: z.string(), title: z.string(), finding: z.string().optional() })).default([]),
+  findings: z.record(z.string(), z.object({ state: z.enum(["open", "acknowledged", "snoozed", "resolved", "dismissed"]), notUseful: z.boolean().default(false), at: z.string() })).default({}),
   notes: z.array(z.object({ driverId: z.string(), at: z.string(), by: z.string(), topic: z.string(), signed: z.boolean() })).default([]),
   history: z.array(z.object({ at: z.string(), by: z.string(), what: z.string(), version: z.number() })).default([]),
 });

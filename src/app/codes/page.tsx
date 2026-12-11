@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { load } from "@/data/session";
-import { CODE_LIBRARY_V1, searchCodes } from "@/domain/codes";
+import { activeLibrary, searchCodes } from "@/domain/codes";
 import { monthKeys, monthOf, within } from "@/data/stats";
 import { createCoachingSheet } from "../actions";
 import { Card, Chip, Trend } from "@/components/ui";
@@ -12,8 +12,9 @@ export default async function Codes({ searchParams }: { searchParams: Promise<{ 
   const { model, state } = await load();
   const viol = model.verified.filter((e) => e.type === "violation");
   const count = (c: string, days: number, offset = 0) => viol.filter((e) => e.code === c && !within(e, model.asOf, offset) && within(e, model.asOf, days + offset)).length;
-  const list = searchCodes(CODE_LIBRARY_V1, q).filter((c) => !cat || c.basic === cat);
-  const sel = CODE_LIBRARY_V1.find((c) => c.code === code);
+  const LIB = activeLibrary();
+  const list = searchCodes(LIB.codes, q).filter((c) => !cat || c.basic === cat);
+  const sel = LIB.codes.find((c) => c.code === code);
   const selEv = sel ? viol.filter((e) => e.code === sel.code && within(e, model.asOf, 365)) : [];
   const months = monthKeys(model.asOf);
   const byMonth = months.map((m) => selEv.filter((e) => monthOf(e.occurredAt) === m).length);
@@ -30,7 +31,7 @@ export default async function Codes({ searchParams }: { searchParams: Promise<{ 
       <div className="grid gap-5 lg:grid-cols-[3fr_2fr]">
         <Card>
           <div className="overflow-x-auto"><table className="t"><thead><tr><th>Code</th><th>Violation</th><th>Category</th><th>Sev.</th><th>OOS</th><th>On</th><th className="text-right">Ours 12 mo</th><th>Trend</th></tr></thead><tbody>
-            {list.map((c) => { const n = count(c.code, 365), now = count(c.code, 90), before = count(c.code, 90, 90); return (
+            {list.slice(0, 300).map((c) => { const n = count(c.code, 365), now = count(c.code, 90), before = count(c.code, 90, 90); return (
               <tr key={c.code} className={code === c.code ? "bg-sky-50" : ""}>
                 <td><Link href={href({ code: c.code })} className="font-mono font-semibold text-sky-700">{c.code}</Link></td>
                 <td className="max-w-64 truncate" title={c.description}>{c.description}</td><td className="text-xs">{c.basic}</td>
@@ -40,7 +41,7 @@ export default async function Codes({ searchParams }: { searchParams: Promise<{ 
               </tr>
             ); })}
           </tbody></table></div>
-          <div className="mt-2 text-xs text-slate-400">Library v1 · {CODE_LIBRARY_V1.length} codes · load FMCSA Appendix A for all</div>
+          <div className="mt-2 text-xs text-slate-400">Library v{LIB.version} · {LIB.codes.length} codes{LIB.codes.length < 100 ? " · load FMCSA Appendix A in Settings" : ""}</div>
         </Card>
         {sel ? (
           <Card title={<span className="font-mono">{sel.code}</span>} right={<span className={`pill ${sel.severity >= 7 ? "bg-red-50 text-[var(--act)]" : "bg-amber-50 text-[var(--watch)]"}`}>Severity {sel.severity}{sel.oos ? " · OOS" : ""}</span>}>

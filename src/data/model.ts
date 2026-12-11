@@ -43,7 +43,7 @@ const cache = new Map<string, ReturnType<typeof compute>>();
 let AS_OF = SAMPLE_AS_OF;
 export function getModel(s: AppState, user: User, ds: Dataset) {
   if (ds.source === "db") return compute(s, user, ds); // live data: always fresh
-  const key = JSON.stringify([s.rules, s.decisions, s.done, user.memberships]);
+  const key = JSON.stringify([s.rules, s.decisions, s.done, s.findings, user.memberships]);
   if (!cache.has(key)) { if (cache.size > 50) cache.clear(); cache.set(key, compute(s, user, ds)); }
   return cache.get(key)!;
 }
@@ -102,11 +102,13 @@ function compute(s: AppState, user: User, ds: Dataset) {
   const csa = ds.source === "db" ? [] : CSA.filter((c) => user.memberships.some((m) => m.company === c.company)).map((c) => ({ ...c, threshold: CSA_THRESHOLDS[c.basic] }));
   const store = new FindingStore(rs);
   for (const c of runAllPatterns({ events: verified, asOf: AS_OF, inspectionsByState, workOrdersClosed, scoreHistory, behaviorMiles, csa }, rs)) store.apply(c, AS_OF);
-  const findings = store.all().filter((f) => f.state === "open");
+  for (const [fp, st] of Object.entries(s.findings ?? {})) { store.setState(fp, st.state, st.at); if (st.notUseful) store.markNotUseful(fp); }
+  const allFindings = store.all();
+  const findings = allFindings.filter((f) => f.state === "open" || f.state === "acknowledged");
 
-  const alerts = buildAlerts(views, verified, findings, units.map((u) => u.id));
+  const alerts = buildAlerts(views, verified, findings.filter((f) => f.state === "open"), units.map((u) => u.id));
   const unitLedger = verified.flatMap((e) => evaluateEvent(e, rs, { asOf: AS_OF }).filter((l) => l.target === "unit").map((l) => ({ ...l, unitId: e.unitId!, event: e })));
-  return { asOf: AS_OF, source: ds.source, workOrders: ds.workOrders, notes: ds.notes, rs, events, verified, drivers: views, units, findings, alerts: alerts.filter((a) => !s.done.includes(a.id)), doneCount: alerts.filter((a) => s.done.includes(a.id)).length, unitLedger, csa, fleetRates };
+  return { allFindings, falseAlarm: store.falseAlarmRates(), asOf: AS_OF, source: ds.source, workOrders: ds.workOrders, notes: ds.notes, homeTrips: ds.homeTrips.filter((h) => drivers.some((d) => d.id === h.driverId)), rs, events, verified, drivers: views, units, findings, alerts: alerts.filter((a) => !s.done.includes(a.id)), doneCount: alerts.filter((a) => s.done.includes(a.id)).length, unitLedger, csa, fleetRates };
 }
 
 function buildAlerts(views: DriverView[], verified: DIQEvent[], findings: Finding[], unitIds: string[]): Alert[] {

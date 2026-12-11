@@ -61,7 +61,7 @@ export default async function Drivers({ searchParams }: { searchParams: Promise<
         {TYPES.map((t) => { const n = base.filter((d) => facts.get(d.id)?.types.includes(t)).length; return (
           <Link key={t} href={q({ type: type === t ? undefined : t })} className={`rounded-xl border bg-white p-3 ${type === t ? "border-[var(--navy)] ring-1 ring-[var(--navy)]" : "border-slate-100"}`}>
             <div className="flex items-baseline justify-between"><b className="num text-xl">{n}</b><span className="num text-xs text-slate-400">{base.length ? Math.round((100 * n) / base.length) : 0}%</span></div>
-            <div className="text-sm font-medium">{TYPE_LABEL[t]}</div><div className="text-[11px] text-slate-400">{TYPE_RULE[t](DEFAULT_TYPE_RULES)}</div>
+            <div className="text-sm font-medium">{TYPE_LABEL[t]}</div><div className="text-[11px] text-slate-400">{TYPE_RULE[t](model.rs.typeRules ?? DEFAULT_TYPE_RULES)}</div>
           </Link>
         ); })}
       </div>

@@ -5,6 +5,7 @@ import { driverFacts, libEntry, scorecard, severity, sevBand, within } from "@/d
 import { isTruckFault } from "@/domain/scoring";
 import { COMPANIES, type CompanyId } from "@/domain/types";
 import type { getModel } from "@/data/model";
+import { HomeTime } from "./HomeAndDelivery";
 
 type Model = ReturnType<typeof getModel>;
 const $k = (n: number) => (n >= 1e6 ? `$${(n / 1e6).toFixed(1)}M` : `$${Math.round(n / 1000)}k`);
@@ -107,12 +108,7 @@ export function OverviewMore({ model, company, allowed }: { model: Model; compan
         </Card>
       </div>
 
-      <Card title="Delivery statistics · 12 weeks">
-        <StackBars labels={Array.from({ length: 12 }, (_, i) => `W${i + 1}`)} series={[
-          { name: "Driver", color: "var(--act)", values: Array.from({ length: 12 }, (_, i) => ev.filter((e) => e.type === "load" && e.attributes.lateCause === "driver" && Math.floor((Date.parse(asOf) - Date.parse(e.occurredAt)) / (7 * 86_400_000)) === 11 - i).length) },
-          { name: "Other cause", color: "#cbd5e1", values: Array.from({ length: 12 }, (_, i) => ev.filter((e) => e.type === "load" && e.attributes.late && e.attributes.lateCause !== "driver" && Math.floor((Date.parse(asOf) - Date.parse(e.occurredAt)) / (7 * 86_400_000)) === 11 - i).length) },
-        ]} height={80} />
-      </Card>
+      <HomeTime model={model} company={company} />
     </>
   );
 }

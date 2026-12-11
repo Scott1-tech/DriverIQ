@@ -12,8 +12,8 @@ import * as repo from "@/db/repo";
 
 /** Every change: Zod-validated input → permission check → write → audit (DB trigger in live mode, history in demo). */
 async function save(s: AppState) {
-  const { notes, history, decisions, done, role, companies, rules } = s;
-  (await cookies()).set(COOKIE, JSON.stringify({ notes, history: history.slice(0, 40), decisions, done, role, companies, rules }), { path: "/", httpOnly: true, sameSite: "lax", secure: true, maxAge: 60 * 60 * 24 * 30 });
+  const { notes, history, decisions, done, role, companies, rules, tasks, findings } = s;
+  (await cookies()).set(COOKIE, JSON.stringify({ notes: notes.slice(0, 30), history: history.slice(0, 30), decisions, done, role, companies, rules, tasks: tasks.slice(0, 20), findings }), { path: "/", httpOnly: true, sameSite: "lax", secure: true, maxAge: 60 * 60 * 24 * 30 });
   revalidatePath("/", "layout");
 }
 const audit = (s: AppState, what: string) => s.history.unshift({ at: new Date().toISOString(), by: s.role, what, version: rulesOf(s).version });
@@ -82,9 +82,11 @@ export async function saveSettings(fd: FormData) {
   patterns.driverRepeat.minEvents = num("pt_driver_min", patterns.driverRepeat.minEvents);
   patterns.alertStep = num("pt_step", patterns.alertStep);
   const bands = { good: num("b_good", prev.bands.good), watch: num("b_watch", prev.bands.watch) };
+  const tr = prev.typeRules ?? { manyViolations: 3, accidentProne: 2, lateBelow: 90, longOut: 28 };
+  const typeRules = { manyViolations: num("t_many", tr.manyViolations), accidentProne: num("t_acc", tr.accidentProne), lateBelow: num("t_late", tr.lateBelow), longOut: num("t_out", tr.longOut) };
   if (bands.watch >= bands.good) throw new Error("Watch band must be below Good");
   const codes = String(fd.get("truck_codes") ?? prev.truckFaultCodes.join(",")).split(",").map((x) => x.trim()).filter(Boolean);
-  const next = newRuleVersion(prev, { weights, rules, patterns, bands, truckFaultCodes: codes }, new Date().toISOString());
+  const next = newRuleVersion(prev, { weights, rules, patterns, bands, truckFaultCodes: codes, typeRules }, new Date().toISOString());
   if (live) { await repo.insertRuleVersion(next.version, next, user.id); revalidatePath("/", "layout"); return; }
   const s = await getState();
   s.rules = next;
@@ -183,4 +185,73 @@ export async function createCoachingSheet(code: string, driverId: string | null)
   if (driverId && !live) s.notes.unshift({ driverId, at: new Date().toISOString().slice(0, 10), by: s.role, topic: `Coaching sheet · ${code}`, signed: false });
   audit(s, `Coaching sheet ${code}${driverId ? ` · ${driverId}` : ""}`);
   await save(s);
+}
+
+/** Fairness rule 8: termination needs a person, a written reason and a second sign-off, all logged. */
+export async function requestTermination(driverId: string, fd: FormData) {
+  const { user, state } = await currentUser();
+  if (state.role !== "admin") throw new Error("Admin only");
+  const { validateTermination } = await import("@/domain/scoring");
+  const reason = String(fd.get("reason") ?? "").trim(), signedOffBy = String(fd.get("signoff") ?? "").trim();
+  const err = validateTermination({ actorUserId: user.name, reason, signedOffBy });
+  if (err) throw new Error(err);
+  const s = await getState();
+  if ((await currentUser()).live) await repo.auditRow(user.id, (await repo.driverCompany(driverId)) ?? null, `Termination request · ${driverId} · sign-off ${signedOffBy} · ${reason}`);
+  audit(s, `Termination request · ${driverId} · by ${user.name} · sign-off ${signedOffBy} · ${reason.slice(0, 120)}`);
+  await save(s);
+}
+
+const FindingState = z.enum(["open", "acknowledged", "snoozed", "resolved", "dismissed"]);
+export async function setFindingState(fingerprint: string, companyId: string, state: string, notUseful: boolean) {
+  notUseful = notUseful === true;
+  const st = FindingState.parse(state);
+  const { user, live } = await currentUser();
+  if (!can.decideFault(user, companyId as CompanyId)) throw new Error("Not allowed");
+  if (live) await repo.insertFindingAction({ fingerprint, company_id: companyId, state: st, not_useful: notUseful, by_user: user.id });
+  const s = await getState();
+  s.findings[fingerprint] = { state: st, notUseful: notUseful || !!s.findings[fingerprint]?.notUseful, at: new Date().toISOString() };
+  audit(s, `Finding ${st}${notUseful ? " · not useful" : ""} · ${fingerprint.slice(0, 40)}`);
+  await save(s);
+}
+
+/** Pattern actions (Warn drivers, Notify shop, Toolbox talk…) create a task; nothing is sent outside the app. */
+export async function createTask(companyId: string, kind: string, title: string, finding: string | undefined) {
+  if (typeof finding !== "string") finding = undefined;
+  const { user, live } = await currentUser();
+  if (!can.logCoaching(user, companyId as CompanyId)) throw new Error("Not allowed");
+  const t = z.object({ kind: z.string().min(2).max(40), title: z.string().min(2).max(160) }).parse({ kind, title });
+  if (live) await repo.insertTask({ company_id: companyId, kind: t.kind, title: t.title, finding, created_by: user.id });
+  const s = await getState();
+  s.tasks.unshift({ at: new Date().toISOString(), kind: t.kind, title: t.title, finding });
+  audit(s, `Task · ${t.kind} · ${t.title}`);
+  await save(s);
+}
+
+export async function loadCodeLibrary(fd: FormData) {
+  const { user, live, state } = await currentUser();
+  if (!can.editSettings(user)) throw new Error("Admin only");
+  if (!live) throw new Error("Loading the library needs Supabase (live mode)");
+  const file = fd.get("file");
+  if (!(file instanceof File) || file.size > 5 * 1024 * 1024) throw new Error("CSV up to 5 MB");
+  const { parseAppendixA, activeLibrary, setActiveLibrary } = await import("@/domain/codes");
+  const codes = parseAppendixA(await file.text(), rulesOf(state).truckFaultCodes);
+  const version = activeLibrary().version + 1;
+  await repo.saveLibrary(version, codes);
+  setActiveLibrary({ version, codes });
+  await repo.auditRow(user.id, null, `Code library v${version} loaded · ${codes.length} codes · all drivers re-scored`);
+  revalidatePath("/", "layout");
+}
+
+export async function loadCrashTypes(fd: FormData) {
+  const { user, live } = await currentUser();
+  if (!can.editSettings(user)) throw new Error("Admin only");
+  if (!live) throw new Error("Needs Supabase (live mode)");
+  const list = String(fd.get("list") ?? "").split(/\r?\n/).map((x) => x.replace(/^\d+[.)]\s*/, "").trim()).filter(Boolean);
+  if (list.length < 5 || list.length > 40) throw new Error("Paste 5–40 crash types, one per line");
+  const { activeLibrary, setActiveLibrary } = await import("@/domain/codes");
+  const version = activeLibrary().version + 1;
+  await repo.saveCrashTypes(version, list);
+  setActiveLibrary({ version, crashTypes: list });
+  await repo.auditRow(user.id, null, `Crash type list v${version} loaded · ${list.length} types`);
+  revalidatePath("/", "layout");
 }

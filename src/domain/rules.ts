@@ -30,6 +30,8 @@ export interface RuleSet {
   patterns: PatternThresholds;
   minDays: number;
   minLoads: number;
+  /** Driver type rules (editable in Settings). */
+  typeRules?: { manyViolations: number; accidentProne: number; lateBelow: number; longOut: number };
 }
 
 export type RuleId =

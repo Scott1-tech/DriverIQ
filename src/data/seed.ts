@@ -16,6 +16,7 @@ const daysAgo = (d: number) => new Date(Date.parse(AS_OF) - d * DAY - int(0, 20)
 
 const FIRST = ["James","Robert","Michael","David","Carlos","Jose","Luis","Anthony","Kevin","Brian","Jamal","Marcus","Terrell","Andre","Sergei","Dmitri","Aziz","Bekzod","Farrukh","Rustam","Daniel","Eric","Steven","Paul","Mark","Juan","Miguel","Victor","Ivan","Oleg","Tyrone","Derrick","Gary","Larry","Frank","Rafael","Omar","Hassan","Timur","Sardor","Maria","Linda","Angela","Tasha","Keisha"];
 const LAST = ["Johnson","Williams","Brown","Jones","Garcia","Martinez","Davis","Rodriguez","Wilson","Anderson","Thomas","Moore","Jackson","Lee","Harris","Clark","Lewis","Walker","Young","Allen","King","Wright","Lopez","Hill","Scott","Green","Adams","Baker","Nelson","Carter","Petrov","Ivanov","Karimov","Yusupov","Rahimov","Tashkentov","Morales","Reyes","Cruz","Ortiz"];
+const RECEIVERS = ["Walmart DC Bentonville", "Kroger Memphis", "Target Joliet", "Home Depot Dallas", "Costco Tracy", "Amazon IND9", "Sysco Houston", "Lowe's Rome GA"];
 const STATES = ["TX","OK","AR","TN","GA","FL","AL","MS","LA","MO","IL","IN","OH","KY","PA","NJ","NY","VA","NC","SC","AZ","NM","CA","NV","CO","KS","NE","IA","WI","MI"];
 
 export interface ViolCode { code: string; label: string; severity: number; equipment: boolean; group: "Unsafe" | "HOS" | "Fitness" | "Maint" | "Drugs" }
@@ -44,12 +45,13 @@ export interface Driver {
 }
 export interface Unit { id: string; companyId: CompanyId; number: string; vin: string; plate: string; year: number }
 export interface WorkOrder { id: string; unitId: string; title: string; openedAt: string; closedAt?: string }
+export interface HomeTrip { driverId: string; left: string; back: string | null; request: "on_time" | "moved_later" | "open" }
 export interface Note { id: string; driverId: string; at: string; by: string; topic: string; signed: boolean }
 
 const DIST: Record<CompanyId, number> = { PTG: 42, OSY: 30, CFT: 28, RMR: 26, G1: 24 };
 
 function build() {
-  const units: Unit[] = [], drivers: Driver[] = [], events: DIQEvent[] = [], workOrders: WorkOrder[] = [], notes: Note[] = [];
+  const units: Unit[] = [], drivers: Driver[] = [], events: DIQEvent[] = [], workOrders: WorkOrder[] = [], notes: Note[] = [], homeTrips: HomeTrip[] = [];
   let unitNo = 1000, ev = 0;
   for (const c of COMPANIES) {
     for (let i = 0; i < DIST[c]; i++) {
@@ -106,9 +108,9 @@ function build() {
     const nLate = Math.round(int(0, 4) * risk * (span / 365));
     for (let k = 0; k < nLate; k++) {
       const cause = chance(0.12) ? undefined : pick(["driver", "driver", "shipper_receiver", "breakdown", "weather", "dispatch"] as const);
-      push({ companyId: d.companyId, type: "load", source: "datatruck", externalRef: `LD-${int(100000, 999999)}`, occurredAt: when(), driverId: d.id, unitId: d.unitId, attributes: { late: true, lateCause: cause, title: "Late load" } });
+      push({ companyId: d.companyId, type: "load", source: "datatruck", externalRef: `LD-${int(100000, 999999)}`, occurredAt: when(), driverId: d.id, unitId: d.unitId, attributes: { late: true, lateCause: cause, title: "Late load", stop: chance(0.3) ? "pickup" : "delivery", receiver: pick(RECEIVERS), minutesLate: int(20, 400) } });
     }
-    if (chance(0.12 * risk)) push({ companyId: d.companyId, type: "refusal", source: "datatruck", externalRef: `LD-${int(100000, 999999)}`, occurredAt: when(), driverId: d.id, attributes: { approvedReason: chance(0.3), title: "Refused load" } });
+    if (chance(0.12 * risk)) push({ companyId: d.companyId, type: "refusal", source: "datatruck", externalRef: `LD-${int(100000, 999999)}`, occurredAt: when(), driverId: d.id, attributes: { approvedReason: chance(0.3), noShow: chance(0.35), title: "Refused load" } });
     if (chance(0.08 * risk)) {
       const major = chance(0.3);
       push({ companyId: d.companyId, type: "mvr_item", source: "sambasafety", externalRef: `MVR-${int(10000, 99999)}`, occurredAt: when(), driverId: d.id, attributes: { mvrSeverity: major ? "major" : "minor", mvrVerified: chance(0.85), title: major ? "MVR major" : "MVR minor" } });
@@ -122,6 +124,13 @@ function build() {
       if (beh === "phone" || beh === "seatbelt") a.reviewerConfirmed = chance(0.7);
       push({ companyId: d.companyId, type: "safety_event", source: "samsara", externalRef: `sam-evt-${int(1e6, 9e6)}`, occurredAt: when(), driverId: d.id, unitId: d.unitId, attributes: a });
     }
+    // Home trips over the last 90+ days: out 10–35 days, home 2–5 days
+    { let t = int(0, 6); let first = true;
+      while (t < 120) {
+        const home = int(2, 5), out = chance(0.1) ? int(30, 65) : int(10, 26);
+        homeTrips.push({ driverId: d.id, left: daysAgo(t + home + out).slice(0, 10), back: first && chance(0.8) ? null : daysAgo(t + home).slice(0, 10), request: pick(["on_time", "on_time", "on_time", "moved_later", "open"] as const) });
+        t += home + out; first = false;
+      } }
     if (chance(0.25)) notes.push({ id: `N${notes.length + 1}`, driverId: d.id, at: daysAgo(int(5, 200)).slice(0, 10), by: "Safety team", topic: pick(["HOS refresher", "Following distance", "Pre-trip inspection", "Speed management"]), signed: chance(0.8) });
   }
 
@@ -144,7 +153,7 @@ function build() {
     push({ companyId: d.companyId, type: "violation", code: pick(CODES).code, source: "fmcsa", externalRef: `OK${int(1e6, 9e6)}`, occurredAt: daysAgo(int(1, 40)), state: pick(STATES), driverId: k < 5 ? d.id : undefined, unitId: d.unitId,
       matchConfidence: k < 5 ? +(0.7 + r() * 0.24).toFixed(2) : +(0.4 + r() * 0.25).toFixed(2), status: k < 5 ? "needs_review" : "unmatched", attributes: { severity: 5, title: "Inspection violation" } });
   }
-  return { units, drivers, events, workOrders, notes };
+  return { units, drivers, events, workOrders, notes, homeTrips };
 }
 
 export const SEED = build();

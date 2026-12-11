@@ -21,7 +21,7 @@ export function HBars({ rows, color = "var(--navy)", line, suffix = "" }: { rows
   return (
     <div className="space-y-2">
       {rows.map((r) => (
-        <div key={r.label} className="grid grid-cols-[110px_1fr_48px] items-center gap-2 text-sm">
+        <div key={r.label} className="grid grid-cols-[minmax(0,96px)_1fr_36px] items-center gap-2 text-sm">
           {r.href ? <a href={r.href} className="truncate text-sky-700">{r.label}</a> : <span className="truncate">{r.label}</span>}
           <div className="relative h-3 rounded-full bg-slate-100">
             <div className="grow-x h-full rounded-full" style={{ width: `${(r.value / max) * 100}%`, background: r.red ? "var(--act)" : color }} />
