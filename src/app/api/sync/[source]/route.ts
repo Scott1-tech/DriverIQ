@@ -1,7 +1,7 @@
 import { CONNECTORS } from "@/connectors";
 import { COMPANIES } from "@/domain/types";
 import type { SourceId } from "@/connectors/types";
-import { dbConfigured, getCursor, logRun, recordError, saveCursor, saveRaw, upsertEvents } from "@/db/repo";
+import { dbConfigured, failedFiveTimes, getCursor, logRun, recordError, saveCursor, saveRaw, upsertEvents } from "@/db/repo";
 
 export const maxDuration = 300;
 
@@ -13,9 +13,12 @@ export async function GET(req: Request, { params }: { params: Promise<{ source: 
   if (!c) return Response.json({ error: "unknown source" }, { status: 404 });
   if (!c.configured()) return Response.json({ source, skipped: "not configured" });
   const persist = dbConfigured();
+  let active: string[] | undefined;
+  if (persist) { const { data } = await (await import("@/db/repo")).serviceDb().from("rule_versions").select("ruleset").order("version", { ascending: false }).limit(1).maybeSingle(); active = data?.ruleset?.activeCompanies; }
   const result: Record<string, { raw: number; events: number; quarantined: number; error?: string }> = {};
-  for (const companyId of COMPANIES) {
+  for (const companyId of COMPANIES.filter((c) => !active?.length || active.includes(c))) {
     const r: (typeof result)[string] = (result[companyId] = { raw: 0, events: 0, quarantined: 0 });
+    if (persist && new URL(req.url).searchParams.get("retry") !== "1" && (await failedFiveTimes(source, companyId))) { r.error = "Paused after 5 failures (dead-letter) · fix, then call with ?retry=1"; continue; }
     try {
       const cursor = persist ? await getCursor(source, companyId) : undefined;
       for await (const raw of c.pull({ companyId, cursor, saveCursor: persist ? (cur) => saveCursor(source, companyId, cur) : undefined })) {

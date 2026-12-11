@@ -152,3 +152,17 @@ export async function saveLibrary(version: number, codes: { code: string; descri
 export async function saveCrashTypes(version: number, list: string[]) {
   const { error } = await db().from("crash_type_list").upsert(list.map((label, idx) => ({ version, idx, label }))); if (error) throw error;
 }
+export async function syncHealth() {
+  const sb = db();
+  const [{ data: conns }, { data: runs }, { count: quarantined }] = await Promise.all([
+    sb.from("connections").select("source, company_id, last_success_at, last_error"),
+    sb.from("sync_runs").select("source, company_id, started_at, error, raw_count, event_count").order("started_at", { ascending: false }).limit(500),
+    sb.from("raw_records").select("*", { count: "exact", head: true }).eq("quarantined", true),
+  ]);
+  return { conns: conns ?? [], runs: runs ?? [], quarantined: quarantined ?? 0 };
+}
+/** Dead-letter: the last 5 runs for this source+company all failed. */
+export async function failedFiveTimes(source: string, companyId: string) {
+  const { data } = await db().from("sync_runs").select("error").eq("source", source).eq("company_id", companyId).order("started_at", { ascending: false }).limit(5);
+  return (data?.length ?? 0) >= 5 && data!.every((r) => r.error);
+}

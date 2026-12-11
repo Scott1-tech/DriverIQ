@@ -13,6 +13,7 @@ import { explainMove, whyText } from "@/domain/monthly";
 import { liveCsa } from "@/data/live";
 import { CSA_THRESHOLDS } from "@/data/seed";
 import { CARRIERS } from "@/domain/companies";
+import { carrierSnapshot } from "@/connectors/fmcsa";
 import { COMPANIES, COMPANY_NAMES, type CompanyId, type DIQEvent } from "@/domain/types";
 
 const DAY = 86_400_000;
@@ -58,6 +59,7 @@ export default async function Companies({ searchParams }: { searchParams: Promis
   const live = await liveCsa([co]);
   const csaRows = Object.keys(CSA_THRESHOLDS).map((b) => { const r = (live ?? model.csa).find((x) => x.company === co && x.basic === b); return { basic: b, percentile: r?.percentile ?? null, threshold: r?.threshold ?? CSA_THRESHOLDS[b] }; });
 
+  const snap = await carrierSnapshot(co);
   // Issues
   type Issue = { u: "act_now" | "this_week"; title: string; reason: string; big: string; change: string; action: string; href: string };
   const issues: Issue[] = [];
@@ -164,6 +166,16 @@ export default async function Companies({ searchParams }: { searchParams: Promis
           <div key={String(l)} className="card p-4"><div className="text-[11px] font-semibold uppercase text-slate-500">{l}</div><div className="num text-2xl font-extrabold">{v}</div><div className="text-[11px] text-slate-500">{s}</div></div>
         ))}
       </div>
+
+      <Card title="Carrier snapshot · FMCSA vs ours" right={<span className="text-xs text-slate-400">{snap ? "QCMobile" : "Add FMCSA_WEBKEY"}</span>}>
+        <div className="overflow-x-auto"><table className="t"><thead><tr><th></th><th className="text-right">FMCSA</th><th className="text-right">DriverIQ</th><th className="text-right">National avg</th></tr></thead><tbody>
+          <tr><td>Status</td><td className="text-right">{snap?.status ?? "–"}</td><td className="text-right">{snap?.legalName ?? CARRIERS[co].legalName}</td><td /></tr>
+          <tr><td>Drivers</td><td className="num text-right">{snap?.drivers ?? "–"}</td><td className="num text-right">{drivers.length}</td><td /></tr>
+          <tr><td>Power units</td><td className="num text-right">{snap?.powerUnits ?? "–"}</td><td className="num text-right">{model.units.filter((u) => u.companyId === co).length}</td><td /></tr>
+          <tr><td>Driver OOS rate</td><td className="num text-right">{snap?.driverOos != null ? `${snap.driverOos}%` : "–"}</td><td className="num text-right">{(() => { const i = insp((e) => ago(e, 0, 730)).length; const o = viol((e) => ago(e, 0, 730)).filter((e) => e.attributes.oos && !isTruckFault(e, rs)).length; return i ? `${((100 * o) / i).toFixed(1)}%` : "–"; })()}</td><td className="num text-right">{snap?.driverOosNational != null ? `${snap.driverOosNational}%` : "–"}</td></tr>
+          <tr><td>Vehicle OOS rate</td><td className="num text-right">{snap?.vehicleOos != null ? `${snap.vehicleOos}%` : "–"}</td><td className="num text-right">–</td><td className="num text-right">{snap?.vehicleOosNational != null ? `${snap.vehicleOosNational}%` : "–"}</td></tr>
+        </tbody></table></div>
+      </Card>
 
       <Card title={`Inspection & crash map · ${co}`} right={<div className="flex gap-1">{PERIODS.map(([k, l]) => <Chip key={k} href={q({ p: k })} active={period[0] === k}>{l}</Chip>)}</div>}>
         <div className="mb-4 grid grid-cols-3 gap-2 md:grid-cols-6">{mapTiles.map(([l, n, p, bad]) => (

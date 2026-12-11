@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { load } from "@/data/session";
 import { loadCodeLibrary, loadCrashTypes, resetDemo, saveSettings, setRole, signOut, verifyCompany } from "../actions";
 import { activeLibrary } from "@/domain/codes";
@@ -98,6 +99,11 @@ export default async function Settings() {
               </ul>
             </Card>
           </div>
+          <Card title="Pilot · active companies" right={<Link href="/settings/backtest" className="text-xs font-semibold text-sky-700">Threshold backtest →</Link>}>
+            <input type="hidden" name="active_present" value="1" />
+            <div className="flex flex-wrap gap-3 text-sm">{COMPANIES.map((c) => <label key={c} className="flex items-center gap-1 rounded-xl bg-slate-50 px-3 py-2"><input type="checkbox" name="active" value={c} defaultChecked={!rs.activeCompanies || rs.activeCompanies.includes(c)} />{c}</label>)}</div>
+            <div className="mt-2 text-xs text-slate-500">Pilot with PTG only: untick the other four. Only active companies are synced, scored and shown.</div>
+          </Card>
           <Card title="Driver type rules">
             <div className="grid gap-3 text-sm sm:grid-cols-2 lg:grid-cols-4">
               {([["t_many", "Many violations · min", "manyViolations"], ["t_acc", "Accident-prone · preventable", "accidentProne"], ["t_late", "Late-load · on-time below %", "lateBelow"], ["t_out", "Long time out · days", "longOut"]] as const).map(([n, l, k]) => (

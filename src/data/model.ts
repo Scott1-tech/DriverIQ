@@ -51,6 +51,7 @@ export function getModel(s: AppState, user: User, ds: Dataset) {
 function compute(s: AppState, user: User, ds: Dataset) {
   AS_OF = ds.source === "db" ? new Date().toISOString() : SAMPLE_AS_OF;
   const rs = rulesOf(s);
+  if (rs.activeCompanies?.length) user = { ...user, memberships: user.memberships.filter((m) => rs.activeCompanies!.includes(m.company)) };
   const allEvents = applyDecisions(ds.events, s);
   const events = scopeRows(user, allEvents);
   const drivers = scopeRows(user, ds.drivers);

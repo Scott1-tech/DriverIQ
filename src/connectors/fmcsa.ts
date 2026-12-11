@@ -156,3 +156,18 @@ export const fmcsa: Connector & { basics(c: CompanyId, f?: typeof fetch): Promis
     catch (e) { return { ok: false, configured: true, detail: (e as Error).message, checkedAt: now() }; }
   },
 };
+
+export interface CarrierSnapshot { legalName?: string; status?: string; drivers?: number; powerUnits?: number; driverOos?: number; driverOosNational?: number; vehicleOos?: number; vehicleOosNational?: number; inspections?: number; crashes?: number }
+/** QCMobile carrier record + OOS rates (cached 24 h). Null without FMCSA_WEBKEY or on error. */
+export async function carrierSnapshot(c: CompanyId, f: typeof fetch = fetch): Promise<CarrierSnapshot | null> {
+  const key = process.env.FMCSA_WEBKEY;
+  if (!key) return null;
+  try {
+    const j = await getJson<{ content?: { carrier?: Record<string, unknown> } }>(`${QC}/carriers/${CARRIERS[c].dot}?webKey=${key}`, { next: { revalidate: 86_400 } } as RequestInit, f);
+    const x = j.content?.carrier ?? {};
+    const n = (k: string) => (x[k] == null || x[k] === "" ? undefined : Number(x[k]));
+    return { legalName: x.legalName as string | undefined, status: String(x.allowedToOperate ?? "") === "Y" ? "Authorized" : "Not authorized", drivers: n("totalDrivers"), powerUnits: n("totalPowerUnits"),
+      driverOos: n("driverOosRate"), driverOosNational: n("driverOosRateNationalAverage"), vehicleOos: n("vehicleOosRate"), vehicleOosNational: n("vehicleOosRateNationalAverage"),
+      inspections: n("driverInsp"), crashes: n("crashTotal") };
+  } catch { return null; }
+}

@@ -86,7 +86,10 @@ export async function saveSettings(fd: FormData) {
   const typeRules = { manyViolations: num("t_many", tr.manyViolations), accidentProne: num("t_acc", tr.accidentProne), lateBelow: num("t_late", tr.lateBelow), longOut: num("t_out", tr.longOut) };
   if (bands.watch >= bands.good) throw new Error("Watch band must be below Good");
   const codes = String(fd.get("truck_codes") ?? prev.truckFaultCodes.join(",")).split(",").map((x) => x.trim()).filter(Boolean);
-  const next = newRuleVersion(prev, { weights, rules, patterns, bands, truckFaultCodes: codes, typeRules }, new Date().toISOString());
+  const active = fd.getAll("active").map(String).filter((c) => (COMPANIES as readonly string[]).includes(c));
+  const activeCompanies = fd.get("active_present") ? (active.length === COMPANIES.length ? undefined : active) : prev.activeCompanies;
+  if (activeCompanies && !activeCompanies.length) throw new Error("Keep at least one company active");
+  const next = newRuleVersion(prev, { weights, rules, patterns, bands, truckFaultCodes: codes, typeRules, activeCompanies }, new Date().toISOString());
   if (live) { await repo.insertRuleVersion(next.version, next, user.id); revalidatePath("/", "layout"); return; }
   const s = await getState();
   s.rules = next;

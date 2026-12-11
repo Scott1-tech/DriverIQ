@@ -31,6 +31,8 @@ export interface RuleSet {
   minDays: number;
   minLoads: number;
   /** Driver type rules (editable in Settings). */
+  /** Pilot: only these companies are synced, scored and shown. Empty/undefined = all. */
+  activeCompanies?: string[];
   typeRules?: { manyViolations: number; accidentProne: number; lateBelow: number; longOut: number };
 }
 

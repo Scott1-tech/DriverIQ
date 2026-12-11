@@ -5,6 +5,7 @@ import { uploadCsaCsv } from "../actions";
 import { CONNECTORS } from "@/connectors";
 import { CARRIERS } from "@/domain/companies";
 import type { ConnectorHealth } from "@/connectors/types";
+import { FRESHNESS_MIN, isStale } from "@/domain/backtest";
 
 export const dynamic = "force-dynamic";
 const SOURCES = [
@@ -22,11 +23,20 @@ export default async function Connections() {
     const h: ConnectorHealth = c ? await c.health() : { ok: s.id === "documents", configured: s.id === "documents", detail: s.id === "documents" ? "Built in" : "Not built yet", checkedAt: new Date().toISOString() };
     return { ...s, ...h };
   }));
+  const { live } = await load();
+  let sync: Awaited<ReturnType<typeof import("@/db/repo").syncHealth>> | null = null;
+  if (live) { const repo = await import("@/db/repo"); if (repo.dbConfigured()) sync = await repo.syncHealth().catch(() => null); }
+  const now = new Date().toISOString();
+  const last = (src: string) => sync?.conns.filter((c) => c.source === src).map((c) => c.last_success_at).filter(Boolean).sort().reverse()[0] as string | undefined;
+  const streak = (src: string) => { const rs = (sync?.runs ?? []).filter((r) => r.source === src).slice(0, 5); return rs.length >= 5 && rs.every((r) => r.error); };
+  const stale = sync ? health.filter((h) => FRESHNESS_MIN[h.id] && h.configured && isStale(h.id, last(h.id), now, 2)) : [];
   const bad = health.filter((h) => !h.ok);
   const unmatched = model.events.filter((e) => e.status === "unmatched" || e.status === "needs_review");
   return (
     <div className="fade mx-auto max-w-5xl space-y-5">
       <h1 className="text-2xl font-bold">Connections</h1>
+      {stale.length > 0 && <div className="rounded-2xl bg-red-50 px-4 py-3 text-sm text-[var(--act)]">⏱ <b>Stale:</b> {stale.map((h) => h.name).join(", ")} · past freshness target</div>}
+      {sync && <div className="grid grid-cols-3 gap-3"><div className="card p-4"><div className="num text-2xl font-bold">{sync.runs.length}</div><div className="text-xs text-slate-500">Recent sync runs</div></div><div className="card p-4"><div className={`num text-2xl font-bold ${sync.quarantined ? "text-[var(--watch)]" : ""}`}>{sync.quarantined}</div><div className="text-xs text-slate-500">Quarantined records</div></div><div className="card p-4"><div className="num text-2xl font-bold">{sync.runs.filter((r) => r.error).length}</div><div className="text-xs text-slate-500">Failed runs</div></div></div>}
       {bad.length > 0 && <div className="flex flex-wrap items-center gap-3 rounded-2xl bg-amber-50 px-4 py-3 text-sm text-amber-900">⚠ <b>{bad.length} need attention</b><span className="ml-auto text-xs">Vercel → Settings → Environment Variables</span></div>}
       <Card>
         <ul className="divide-y divide-slate-100">
@@ -35,6 +45,7 @@ export default async function Connections() {
               <span className={`h-3 w-3 rounded-full ${s.ok ? "bg-[var(--good)]" : "bg-[var(--watch)]"}`} />
               <div className="min-w-0 flex-1"><div className="font-semibold">{s.name}</div><div className="text-xs text-slate-500">{s.what} · target {s.target}</div></div>
               <span className="text-xs text-slate-500">{s.detail}</span>
+              {sync && <span className="w-36 text-right text-xs text-slate-500">{last(s.id) ? `Last ${last(s.id)!.slice(5, 16).replace("T", " ")}` : "Never synced"}{streak(s.id) && <b className="block text-[var(--act)]">Paused · 5 failures</b>}</span>}
               <span className={`pill ${s.ok ? "bg-green-50 text-[var(--good)]" : "bg-amber-50 text-[var(--watch)]"}`}>{s.ok ? "Working" : "Needs attention"}</span>
             </li>
           ))}
