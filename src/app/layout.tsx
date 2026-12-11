@@ -2,14 +2,42 @@ import type { Metadata, Viewport } from "next";
 import "./globals.css";
 import { Nav } from "@/components/Nav";
 import { LiveRefresh } from "@/components/LiveRefresh";
-import { load } from "@/data/session";
+import { safeLoad } from "@/data/session";
 import { ROLE_LABEL } from "@/data/state";
 
 export const metadata: Metadata = { title: "DriverIQ", description: "Driver safety and performance", manifest: "/manifest.webmanifest" };
 export const viewport: Viewport = { themeColor: "#0f1e3d", width: "device-width", initialScale: 1 };
 
+function SetupNeeded({ message }: { message: string }) {
+  const missingTables = /relation|does not exist|schema cache|Could not find the table/i.test(message);
+  return (
+    <div className="flex min-h-screen items-center justify-center p-6">
+      <div className="card max-w-lg space-y-3 p-6">
+        <div className="text-2xl font-extrabold">Driver<span className="text-sky-600">IQ</span> · setup</div>
+        {missingTables ? (
+          <p className="text-sm">Database is empty. In Supabase → <b>SQL Editor</b>, run <code>supabase/setup.sql</code>, then reload.</p>
+        ) : /membership|company/i.test(message) ? (
+          <p className="text-sm">Your user has no company access. Run the last block of <code>setup.sql</code> with your email.</p>
+        ) : (
+          <p className="text-sm">Could not load data.</p>
+        )}
+        <pre className="overflow-x-auto rounded-lg bg-slate-50 p-2 text-xs text-slate-500">{message}</pre>
+        <a href="/" className="btn">Reload</a>
+      </div>
+    </div>
+  );
+}
+
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
-  const { model, state } = await load();
+  const ctx = await safeLoad();
+  if (ctx.kind !== "ok") {
+    return (
+      <html lang="en">
+        <body>{ctx.kind === "signed_out" ? children : <SetupNeeded message={ctx.message} />}</body>
+      </html>
+    );
+  }
+  const { model, state } = ctx;
   const review = model.events.filter((e) => e.status === "needs_review" || e.status === "unmatched").length
     + model.verified.filter((e) => (e.type === "accident" && e.attributes.fault === "pending") || (e.type === "load" && e.attributes.late && !e.attributes.lateCause) || (e.type === "violation" && e.attributes.dispute === "open")).length;
   return (

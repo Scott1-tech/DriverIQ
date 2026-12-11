@@ -99,7 +99,7 @@ function compute(s: AppState, user: User, ds: Dataset) {
   const workOrdersClosed = Object.fromEntries(ds.workOrders.filter((w) => w.closedAt).map((w) => [w.unitId, w.closedAt!]));
   const scoreHistory = Object.fromEntries(views.map((v) => [v.id, v.monthly.slice(-2).filter((m) => m.score != null).map((m) => ({ at: m.at, score: m.score! }))]));
   const behaviorMiles = Object.fromEntries(views.map((v) => [v.id, Math.round(v.miles / 26)]));
-  const csa = CSA.filter((c) => user.memberships.some((m) => m.company === c.company)).map((c) => ({ ...c, threshold: CSA_THRESHOLDS[c.basic] }));
+  const csa = ds.source === "db" ? [] : CSA.filter((c) => user.memberships.some((m) => m.company === c.company)).map((c) => ({ ...c, threshold: CSA_THRESHOLDS[c.basic] }));
   const store = new FindingStore(rs);
   for (const c of runAllPatterns({ events: verified, asOf: AS_OF, inspectionsByState, workOrdersClosed, scoreHistory, behaviorMiles, csa }, rs)) store.apply(c, AS_OF);
   const findings = store.all().filter((f) => f.state === "open");
