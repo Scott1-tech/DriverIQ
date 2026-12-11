@@ -1,5 +1,6 @@
 import { load } from "@/data/session";
-import { resetDemo, saveSettings, setRole, signOut } from "../actions";
+import { resetDemo, saveSettings, setRole, signOut, verifyCompany } from "../actions";
+import { CARRIERS } from "@/domain/companies";
 import { Card } from "@/components/ui";
 import { WeightsTotal, PatternPreview } from "./Preview";
 import { CATEGORY_LABEL, COMPANIES } from "@/domain/types";
@@ -11,9 +12,40 @@ export default async function Settings() {
   const { model, state, live, user } = await load();
   const rs = model.rs;
   const admin = state.role === "admin";
+  type Row = { id: string; name: string; dot: string; mc: string; verifiedName?: string | null; allowed?: boolean | null; mcOk?: boolean | null; at?: string | null };
+  let companies: Row[] = COMPANIES.map((c) => ({ id: c, name: CARRIERS[c].legalName, dot: CARRIERS[c].dot, mc: CARRIERS[c].mc }));
+  if (live) {
+    const { listCompanies } = await import("@/db/repo");
+    companies = (await listCompanies()).map((r) => ({ id: r.id, name: r.legal_name, dot: r.dot, mc: r.mc, verifiedName: r.verified_name, allowed: r.allowed_to_operate, mcOk: r.mc_matches, at: r.verified_at }));
+  }
+  const verified = companies.filter((c) => c.verifiedName && c.allowed).length;
+  const hasKey = !!process.env.FMCSA_WEBKEY;
   return (
     <div className="fade mx-auto max-w-6xl space-y-5">
       <div className="flex items-center justify-between"><h1 className="text-2xl font-bold">Settings</h1><span className="pill bg-slate-100">Rules v{rs.version}</span></div>
+
+      {admin && (
+        <Card title="Companies · DOT and MC" right={<span className={`pill ${verified === companies.length ? "bg-green-50 text-[var(--good)]" : "bg-amber-50 text-[var(--watch)]"}`}>{verified} of {companies.length} verified</span>}>
+          <div id="companies" className="overflow-x-auto"><table className="t"><thead><tr><th>Code</th><th>Legal name (FMCSA)</th><th>USDOT</th><th>MC</th><th>Status</th><th></th></tr></thead><tbody>
+            {companies.map((c) => (
+              <tr key={c.id}>
+                <td className="font-bold">{c.id}</td>
+                <td>{c.verifiedName ?? c.name}</td>
+                <td colSpan={2}>
+                  <form action={verifyCompany.bind(null, c.id)} className="flex items-center gap-2">
+                    <input name="dot" defaultValue={c.dot} className="input num w-28" aria-label="USDOT" />
+                    <input name="mc" defaultValue={c.mc} className="input num w-28" aria-label="MC" />
+                    <button className="btn btn-ghost px-3 py-1.5" disabled={!hasKey} title={hasKey ? "" : "Add FMCSA_WEBKEY"}>Verify</button>
+                  </form>
+                </td>
+                <td>{c.at ? (c.allowed ? <span className="pill bg-green-50 text-[var(--good)]">Verified · authorized</span> : <span className="pill bg-red-50 text-[var(--act)]">Not authorized</span>) : <span className="pill bg-slate-100 text-slate-500">Not checked</span>}{c.mcOk === false && <span className="pill ml-1 bg-red-50 text-[var(--act)]">MC mismatch</span>}</td>
+                <td className="text-xs text-slate-500">{c.at ? c.at.slice(0, 16).replace("T", " ") : ""}</td>
+              </tr>
+            ))}
+          </tbody></table></div>
+          {!hasKey && <div className="mt-2 text-xs text-slate-500">Verify turns on with FMCSA_WEBKEY</div>}
+        </Card>
+      )}
 
       {live ? (
       <Card title="Signed in">

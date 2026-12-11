@@ -108,3 +108,23 @@ export async function saveCsaSnapshots(companyId: string, rows: { basic: string;
   const { error } = await db().from("csa_snapshots").upsert(rows.map((r) => ({ company_id: companyId, basic: r.basic, run_date: r.runDate, percentile: r.percentile, threshold: r.threshold, measure: r.measure, uploaded_by: userId })));
   if (error) throw error;
 }
+export async function saveCompanyVerification(code: string, v: { dot: string; mc: string; legalName?: string; address?: string; allowedToOperate?: boolean; mcMatches?: boolean; checkedAt: string }) {
+  const sb = db();
+  const { data: prev } = await sb.from("companies").select("verified_name, address, allowed_to_operate").eq("id", code).maybeSingle();
+  await sb.from("companies").update({ dot: v.dot, mc: v.mc, verified_name: v.legalName ?? null, address: v.address ?? null, allowed_to_operate: v.allowedToOperate ?? null, mc_matches: v.mcMatches ?? null, verified_at: v.checkedAt }).eq("id", code);
+  const changed = prev?.verified_name && ((v.legalName && prev.verified_name !== v.legalName) || (v.address && prev.address !== v.address) || (prev.allowed_to_operate && v.allowedToOperate === false));
+  if (changed) await sb.from("alerts").upsert({ id: `company-${code}-${v.checkedAt.slice(0, 10)}`, company_id: code, kind: "license", urgency: "act_now", title: `FMCSA record changed · ${code}`,
+    payload: { big: code, unit: v.allowedToOperate === false ? "authority inactive" : "name/address changed", action: "Check Settings", href: "/settings#companies" } });
+}
+export async function listCompanies() {
+  const { data } = await db().from("companies").select("*").order("id");
+  return data ?? [];
+}
+export async function saveAccidentReview(companyId: string, eventId: string, userId: string, r: { crashType?: string; evidence: Record<string, boolean>; decision: string; reason: string }) {
+  const { error } = await db().from("accident_reviews").insert({ company_id: companyId, event_id: eventId, crash_type: r.crashType ?? null, evidence: r.evidence, decision: r.decision, reason: r.reason, decided_by: userId });
+  if (error) throw error;
+}
+export async function saveCoachingSheet(companyId: string, driverId: string | null, code: string, userId: string) {
+  const { error } = await db().from("coaching_sheets").insert({ company_id: companyId, driver_id: driverId, code, created_by: userId });
+  if (error) throw error;
+}

@@ -58,35 +58,101 @@ export function normalizeViolation(company: CompanyId, row: Record<string, strin
   };
 }
 
+/** DOT Open Data Portal datasets (section 9b). Override ids/columns by env if FMCSA changes them. */
+export const DATASETS = {
+  inspections: process.env.FMCSA_DS_INSPECTIONS ?? "fx4q-ay7w",
+  violations: process.env.FMCSA_DS_VIOLATIONS ?? process.env.FMCSA_VIOLATIONS_DATASET ?? "876r-jsdb",
+  units: process.env.FMCSA_DS_UNITS ?? "wt8s-2hbx",
+  citations: process.env.FMCSA_DS_CITATIONS ?? "qbt8-7vic",
+  census: process.env.FMCSA_DS_CENSUS ?? "az4n-8mr2",
+};
+const socrataHeaders = (): Record<string, string> => (process.env.SOCRATA_APP_TOKEN ? { "X-App-Token": process.env.SOCRATA_APP_TOKEN } : {});
+
+async function* socrataRows(ds: string, where: string, f: typeof fetch, startOffset = 0, onPage?: (offset: number) => Promise<void>) {
+  let offset = startOffset;
+  for (;;) {
+    const qs = new URLSearchParams({ $where: where, $limit: "1000", $offset: String(offset), $order: ":id" });
+    const rows = await getJson<Record<string, string>[]>(`${SOCRATA}/${ds}.json?${qs}`, { headers: socrataHeaders() }, f);
+    for (const r of rows) yield r;
+    offset += rows.length;
+    await onPage?.(offset);
+    if (rows.length < 1000) return;
+  }
+}
+
+/** Pure: join one inspection with its violations and units → events. Inspection event carries level, county, report #. */
+export function normalizeInspection(company: CompanyId, insp: Record<string, string>, violations: Record<string, string>[], units: Record<string, string>[]): CanonicalEvent[] {
+  const id = insp.inspection_id ?? insp.unique_id;
+  const date = insp.insp_date ?? insp.inspection_date;
+  if (!id || !date) return [];
+  const when = new Date(date).toISOString();
+  const truck = units.find((u) => /truck|tractor|power/i.test(u.insp_unit_type_desc ?? u.unit_type_desc ?? "")) ?? units[0];
+  const hints = { vin: truck?.insp_unit_vehicle_id_number ?? truck?.vin, plate: truck?.insp_unit_license ?? truck?.license_plate, reportNumber: insp.report_number };
+  const state = (insp.report_state ?? "").slice(0, 2) || undefined;
+  const out: CanonicalEvent[] = [{ companyId: company, type: "inspection", source: "fmcsa", externalRef: insp.report_number ?? id, occurredAt: when, state, status: "unmatched",
+    attributes: { level: Number(insp.insp_level_id) || undefined, violationCount: violations.length, title: `Inspection L${insp.insp_level_id ?? "?"}`, matchHints: hints, county: insp.county_code_state ?? insp.county_code } }];
+  for (const v of violations) {
+    const e = normalizeViolation(company, { ...v, inspection_id: insp.report_number ?? id, insp_date: date, report_state: insp.report_state });
+    if (e) { e.attributes.matchHints = hints; out.push(e); }
+  }
+  return out;
+}
+
+export interface CarrierInfo { dot: string; legalName?: string; dbaName?: string; address?: string; allowedToOperate?: boolean; statusCode?: string; mcMatches?: boolean; checkedAt: string }
+/** Verify DOT + MC with QCMobile (carriers/:dot and carriers/docket-number/:mc). */
+export async function verifyCarrier(dot: string, mc: string, f: typeof fetch = fetch): Promise<CarrierInfo> {
+  const key = process.env.FMCSA_WEBKEY;
+  if (!key) throw new Error("Add FMCSA_WEBKEY in Vercel");
+  type C = { content?: { carrier?: Record<string, unknown> } | { carrier?: Record<string, unknown> }[] };
+  const pickCarrier = (j: C) => (Array.isArray(j.content) ? j.content[0]?.carrier : j.content?.carrier) ?? {};
+  const [byDot, byMc] = await Promise.all([
+    getJson<C>(`${QC}/carriers/${encodeURIComponent(dot)}?webKey=${key}`, {}, f),
+    getJson<C>(`${QC}/carriers/docket-number/${encodeURIComponent(mc.replace(/\D/g, ""))}?webKey=${key}`, {}, f).catch(() => ({}) as C),
+  ]);
+  const c = pickCarrier(byDot), m = pickCarrier(byMc);
+  const str = (v: unknown) => (v == null ? undefined : String(v));
+  return {
+    dot, legalName: str(c.legalName), dbaName: str(c.dbaName),
+    address: [c.phyStreet, c.phyCity, c.phyState, c.phyZipcode].filter(Boolean).join(", ") || undefined,
+    allowedToOperate: c.allowedToOperate == null ? undefined : String(c.allowedToOperate).toUpperCase() === "Y",
+    statusCode: str(c.statusCode), mcMatches: m.dotNumber == null ? undefined : String(m.dotNumber) === dot, checkedAt: new Date().toISOString(),
+  };
+}
+
 export const fmcsa: Connector & { basics(c: CompanyId, f?: typeof fetch): Promise<CsaBasic[]>; carrier(c: CompanyId, f?: typeof fetch): Promise<unknown> } = {
   source: "fmcsa",
-  configured: () => !!process.env.FMCSA_WEBKEY,
+  configured: () => true, // open data needs no key; QCMobile features need FMCSA_WEBKEY
   async carrier(c, f = fetch) {
     return getJson(`${QC}/carriers/${CARRIERS[c].dot}?webKey=${process.env.FMCSA_WEBKEY}`, {}, f);
   },
   async basics(c, f = fetch) {
+    if (!process.env.FMCSA_WEBKEY) return [];
     const json = await getJson(`${QC}/carriers/${CARRIERS[c].dot}/basics?webKey=${process.env.FMCSA_WEBKEY}`, { next: { revalidate: 86_400 } } as RequestInit, f);
     return normalizeBasics(c, json);
   },
+  /** Daily: inspections changed in the last 3 days (36 months on first load), joined with violations and units. */
   async *pull(ctx: SyncContext): AsyncIterable<RawRecord> {
-    const ds = process.env.FMCSA_VIOLATIONS_DATASET;
-    if (!ds) return;
     const f = ctx.fetch ?? fetch;
-    const headers: Record<string, string> = process.env.SOCRATA_APP_TOKEN ? { "X-App-Token": process.env.SOCRATA_APP_TOKEN } : {};
-    let offset = Number(ctx.cursor ?? 0);
-    for (;;) {
-      const url = `${SOCRATA}/${ds}.json?dot_number=${CARRIERS[ctx.companyId].dot}&$limit=1000&$offset=${offset}&$order=:id`;
-      const rows = await getJson<Record<string, string>[]>(url, { headers }, f);
-      for (const r of rows) yield { source: "fmcsa", externalId: `${r.inspection_id ?? r.unique_id}:${r.viol_code ?? r.violation_code}`, companyId: ctx.companyId, payload: r, fetchedAt: now() };
-      offset += rows.length;
-      await ctx.saveCursor?.(String(offset)); // cursor saved after every page
-      if (rows.length < 1000) return;
+    const dot = CARRIERS[ctx.companyId].dot;
+    const since = (ctx.cursor ? new Date(Date.parse(ctx.cursor) - 3 * 86_400_000) : new Date(Date.now() - 36 * 30 * 86_400_000)).toISOString().slice(0, 10);
+    for await (const insp of socrataRows(DATASETS.inspections, `dot_number='${dot}' AND insp_date >= '${since}'`, f)) {
+      const id = insp.inspection_id;
+      const [violations, units] = await Promise.all([
+        (async () => { const a: Record<string, string>[] = []; for await (const v of socrataRows(DATASETS.violations, `inspection_id='${id}'`, f)) a.push(v); return a; })(),
+        (async () => { const a: Record<string, string>[] = []; for await (const u of socrataRows(DATASETS.units, `inspection_id='${id}'`, f)) a.push(u); return a; })(),
+      ]);
+      yield { source: "fmcsa", externalId: `insp:${id}`, companyId: ctx.companyId, payload: { inspection: insp, violations, units }, fetchedAt: now() };
     }
+    await ctx.saveCursor?.(new Date().toISOString());
   },
-  normalize(raw) { const e = normalizeViolation(raw.companyId, raw.payload as Record<string, string>); return e ? [e] : []; },
+  normalize(raw) {
+    const p = raw.payload as { inspection?: Record<string, string>; violations?: Record<string, string>[]; units?: Record<string, string>[] };
+    if (p.inspection) return normalizeInspection(raw.companyId, p.inspection, p.violations ?? [], p.units ?? []);
+    const e = normalizeViolation(raw.companyId, raw.payload as Record<string, string>); return e ? [e] : [];
+  },
   async health() {
-    if (!this.configured()) return { ok: false, configured: false, detail: "Add FMCSA_WEBKEY", checkedAt: now() };
-    try { await this.carrier("PTG"); return { ok: true, configured: true, detail: "QCMobile reachable", checkedAt: now() }; }
+    if (!process.env.FMCSA_WEBKEY) return { ok: true, configured: true, detail: "Open data on · add FMCSA_WEBKEY for BASICs", checkedAt: now() };
+    try { await this.carrier("PTG"); return { ok: true, configured: true, detail: "Open data + QCMobile", checkedAt: now() }; }
     catch (e) { return { ok: false, configured: true, detail: (e as Error).message, checkedAt: now() }; }
   },
 };

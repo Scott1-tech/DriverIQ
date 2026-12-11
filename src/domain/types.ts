@@ -57,6 +57,12 @@ export interface EventAttributes {
   mvrVerified?: boolean;
   approvedReason?: boolean;
   title?: string;
+  cost?: number;
+  place?: string;
+  what?: "other_hit_us" | "parked" | "road_weather";
+  hoursIntoShift?: number;
+  county?: string;
+  crashType?: string;
   /** Raw identifiers from the source, used only by the matcher. */
   matchHints?: { sourceDriverId?: string; cdl?: string; cdlState?: string; vin?: string; plate?: string; unitNumber?: string; name?: string; reportNumber?: string };
 }

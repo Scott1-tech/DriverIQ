@@ -146,3 +146,41 @@ export async function openDispute(eventId: string, fd: FormData) {
   const caseNumber = z.string().trim().min(3).max(40).parse(fd.get("case"));
   await decide(eventId, { dispute: "open", caseNumber });
 }
+
+export async function verifyCompany(code: string, fd: FormData) {
+  const { user, live } = await currentUser();
+  if (!can.editSettings(user)) throw new Error("Admin only");
+  const id = z.enum(COMPANIES).parse(code);
+  const dot = z.string().regex(/^\d{5,8}$/, "USDOT: 5–8 digits").parse(String(fd.get("dot") ?? "").trim());
+  const mc = z.string().regex(/^(MC-?)?\d{4,8}$/i, "MC: digits").parse(String(fd.get("mc") ?? "").trim()).replace(/\D/g, "");
+  const { verifyCarrier } = await import("@/connectors/fmcsa");
+  const info = await verifyCarrier(dot, mc);
+  if (live) await repo.saveCompanyVerification(id, { ...info, mc });
+  const s = await getState();
+  s.history.unshift({ at: info.checkedAt, by: s.role, what: `Verified ${id} with FMCSA: ${info.legalName ?? "?"} · ${info.allowedToOperate ? "authorized" : "NOT authorized"}`, version: rulesOf(s).version });
+  await save(s);
+}
+
+const ReviewSchema = z.object({ decision: z.enum(["preventable", "non_preventable", "pending"]), reason: z.string().trim().min(10, "Reason: at least 10 characters").max(1000), crashType: z.string().max(120).optional() });
+export async function reviewAccident(eventId: string, fd: FormData) {
+  const r = ReviewSchema.parse({ decision: fd.get("decision"), reason: fd.get("reason"), crashType: fd.get("crash_type") || undefined });
+  const evidence = Object.fromEntries(["dashcam", "police", "other_cited", "photos", "speed", "statement"].map((k) => [k, fd.get(`ev_${k}`) === "on"]));
+  const { user, live } = await currentUser();
+  if (live) {
+    const companyId = await repo.eventCompany(eventId);
+    if (!companyId || !can.decideFault(user, companyId as CompanyId)) throw new Error("Not allowed");
+    await repo.saveAccidentReview(companyId, eventId, user.id, { ...r, evidence });
+  }
+  await decide(eventId, { fault: r.decision });
+}
+
+export async function createCoachingSheet(code: string, driverId: string | null) {
+  const { user, live } = await currentUser();
+  const companyId = (driverId ? (live ? await repo.driverCompany(driverId) : SEED.drivers.find((d) => d.id === driverId)?.companyId) : user.memberships[0]?.company) as CompanyId | undefined;
+  if (!companyId || !can.logCoaching(user, companyId)) throw new Error("Not allowed");
+  if (live) await repo.saveCoachingSheet(companyId, driverId, code, user.id);
+  const s = await getState();
+  if (driverId && !live) s.notes.unshift({ driverId, at: new Date().toISOString().slice(0, 10), by: s.role, topic: `Coaching sheet · ${code}`, signed: false });
+  audit(s, `Coaching sheet ${code}${driverId ? ` · ${driverId}` : ""}`);
+  await save(s);
+}

@@ -8,6 +8,7 @@ import { CompanySwitch } from "@/components/CompanySwitch";
 import { CSA_THRESHOLDS } from "@/data/seed";
 import type { CompanyId } from "@/domain/types";
 import { liveCsa } from "@/data/live";
+import { OverviewMore } from "@/components/OverviewMore";
 import { CARRIERS } from "@/domain/companies";
 
 const DAY = 86_400_000;
@@ -90,6 +91,8 @@ export default async function Overview({ searchParams }: { searchParams: SP }) {
           </div>
         </Card>
       </div>
+
+      <OverviewMore model={model} company={company} allowed={allowed} />
 
       <div className="grid gap-5 lg:grid-cols-2">
         <Card title={`CSA BASICs · ${csaCo}`} right={<span className={`text-xs ${live ? "text-[var(--good)]" : "text-slate-400"}`}>{live ? "● Live" : "Sample"} · DOT {CARRIERS[csaCo].dot}</span>}><CsaPanel rows={csaRows} /></Card>

@@ -3,6 +3,9 @@ import { notFound } from "next/navigation";
 import { load } from "@/data/session";
 import { addNote, uploadDocument } from "../../actions";
 import { liveDocuments } from "@/data/documents";
+import { countdown, csaPoints, steps } from "@/domain/csa";
+import { isTruckFault } from "@/domain/scoring";
+import { driverFacts, severity, sevBand } from "@/data/stats";
 import { Avatar, Card, Chip, Pill, Ring, Tile, Trend, BAND_COLOR, bandFor } from "@/components/ui";
 import { CATEGORIES, CATEGORY_LABEL, type DIQEvent } from "@/domain/types";
 
@@ -122,7 +125,7 @@ export default async function Profile({ params, searchParams }: { params: Promis
                     <td><i className="inline-block h-2.5 w-2.5 rounded-full" style={{ background: e ? DOT[dotKind(e, l.counted)] : "#cbd5e1" }} /></td>
                     <td>{e?.attributes.title ?? "Harsh rate"}{e?.code ? <span className="ml-1 text-xs text-slate-400">{e.code}</span> : null}</td>
                     <td className="text-xs text-slate-500">{l.counted ? `${l.reason} · v${l.ruleVersion}` : l.reason}</td>
-                    <td>{e ? <Link href={`/proof/${e.id}`} className="text-xs font-semibold text-sky-700">{l.proof}</Link> : <span className="text-xs text-slate-400">rate</span>}</td>
+                    <td>{e ? <Link href={e.type === "inspection" || e.type === "violation" ? `/inspections/${encodeURIComponent(e.externalRef)}` : e.type === "accident" ? `/accidents/${e.id}` : `/proof/${e.id}`} className="text-xs font-semibold text-sky-700">{l.proof}</Link> : <span className="text-xs text-slate-400">rate</span>}</td>
                     <td className={`num text-right font-bold ${l.counted ? (l.points < 0 ? "text-[var(--act)]" : "text-[var(--good)]") : "text-slate-400"}`}>{l.counted ? (l.target === "unit" ? "→ truck" : l.points > 0 ? `+${l.points}` : l.points) : "not counted"}</td>
                   </tr>
                 ); })}
@@ -131,6 +134,41 @@ export default async function Profile({ params, searchParams }: { params: Promis
           </div>
         </Card>
       </>)}
+
+      {tab === "score" && (() => {
+        const mine = model.verified.filter((e) => e.driverId === d.id);
+        const viol = mine.filter((e) => e.type === "violation" && e.attributes.dispute !== "won" && !isTruckFault(e, rs));
+        const pts = viol.map((e) => ({ severity: severity(e), oos: !!e.attributes.oos, occurredAt: e.occurredAt, e }));
+        const cd = countdown(pts, model.asOf, 24), maxCd = Math.max(1, ...cd.map((c) => c.points));
+        const acc = mine.filter((e) => e.type === "accident");
+        const f = driverFacts(model).get(d.id)!;
+        const insp = mine.filter((e) => e.type === "inspection").length;
+        const fleetViolPerInsp = (() => { const v = model.verified.filter((e) => e.type === "violation").length, i = model.verified.filter((e) => e.type === "inspection").length; return i ? v / i : 0; })();
+        const late = mine.filter((e) => e.type === "load");
+        return (<>
+          <div className="grid gap-5 lg:grid-cols-2">
+            <Card title="CSA points countdown · 24 mo" right={<span className="text-xs text-slate-400">if no new violations</span>}>
+              <div className="flex h-24 items-end gap-0.5">{cd.map((c) => <div key={c.at} title={`${c.at.slice(0, 7)}: ${c.points}`} className="grow-y flex-1 rounded-t bg-[var(--csa)]" style={{ height: `${(c.points / maxCd) * 100}%`, opacity: c.points ? 1 : 0.15 }} />)}</div>
+              <ul className="mt-3 max-h-40 space-y-1 overflow-y-auto text-xs">{pts.sort((a, b) => b.occurredAt.localeCompare(a.occurredAt)).map(({ e, ...p }) => (
+                <li key={e.id} className="flex gap-2"><Link href={`/inspections/${encodeURIComponent(e.externalRef)}`} className="font-mono text-sky-700">{e.code}</Link><span className="num ml-auto font-bold">{csaPoints(p, model.asOf)} pts</span><span className="num text-slate-400">off {steps(e.occurredAt).dropOff.slice(0, 10)}</span></li>
+              ))}</ul>
+            </Card>
+            <Card title="Since hire">
+              <div className="grid grid-cols-3 gap-2 text-center text-xs">
+                {(["severe", "moderate", "minor"] as const).map((b) => <div key={b} className="rounded-xl bg-slate-50 p-2"><div className={`num text-lg font-bold ${b === "severe" ? "text-[var(--act)]" : ""}`}>{viol.filter((e) => sevBand(severity(e)) === b).length}</div>{b}</div>)}
+              </div>
+              <table className="t mt-3"><thead><tr><th></th><th className="text-right">Driver</th><th className="text-right">Fleet</th></tr></thead><tbody>
+                <tr><td>Violations / inspection</td><td className="num text-right font-bold">{insp ? (viol.length / insp).toFixed(2) : "–"}</td><td className="num text-right">{fleetViolPerInsp.toFixed(2)}</td></tr>
+                <tr><td>Preventable / 1M mi</td><td className="num text-right font-bold">{d.miles ? (acc.filter((e) => e.attributes.fault === "preventable").length / (d.miles / 1e6)).toFixed(2) : "–"}</td><td className="num text-right">{(model.verified.filter((e) => e.type === "accident" && e.attributes.fault === "preventable").length / Math.max(1, model.drivers.reduce((s, x) => s + x.miles, 0) / 1e6)).toFixed(2)}</td></tr>
+                <tr><td>On-time</td><td className="num text-right font-bold">{f.onTimePct ?? "–"}%</td><td className="num text-right">–</td></tr>
+                <tr><td>Late by driver / other</td><td className="num text-right">{late.filter((e) => e.attributes.lateCause === "driver").length} / {late.filter((e) => e.attributes.lateCause !== "driver").length}</td><td></td></tr>
+                <tr><td>Claims $</td><td className="num text-right">${acc.reduce((s, e) => s + (e.attributes.cost ?? 0), 0).toLocaleString()}</td><td></td></tr>
+              </tbody></table>
+              <ul className="mt-3 space-y-1 text-sm">{acc.map((e) => <li key={e.id}><Link href={`/accidents/${e.id}`} className="flex gap-2"><span className="num text-slate-500">{e.occurredAt.slice(0, 10)}</span><span className="truncate">{e.attributes.place ?? e.state}</span><span className={`pill ml-auto ${e.attributes.fault === "preventable" ? "bg-red-50 text-[var(--act)]" : e.attributes.fault === "non_preventable" ? "bg-green-50 text-[var(--good)]" : "bg-amber-50 text-[var(--watch)]"}`}>{e.attributes.fault ?? "pending"}</span></Link></li>)}</ul>
+            </Card>
+          </div>
+        </>);
+      })()}
 
       {tab === "notes" && (
         <Card title="Notes & coaching">

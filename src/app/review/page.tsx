@@ -34,7 +34,7 @@ export default async function Review({ searchParams }: { searchParams: Promise<{
           })}
           {tab === "fault" && faults.map((e) => (
             <tr key={e.id}><td className="num">{e.occurredAt.slice(0, 10)}</td><td><Link href={`/proof/${e.id}`} className="font-semibold text-sky-700">{e.externalRef}</Link><div className="text-xs text-slate-500">{name(e.driverId)} · {e.attributes.injury ? "injury " : ""}{e.attributes.towaway ? "towaway" : ""}</div></td>
-              <td><div className="flex gap-2"><Btn id={e.id} d={{ fault: "preventable" }} label="Preventable" /><Btn id={e.id} d={{ fault: "non_preventable" }} label="Non-preventable" ghost /></div></td></tr>
+              <td><Link href={`/accidents/${e.id}`} className="btn px-3 py-1.5">Review →</Link></td></tr>
           ))}
           {tab === "late" && lates.map((e) => (
             <tr key={e.id}><td className="num">{e.occurredAt.slice(0, 10)}</td><td><b>{e.externalRef}</b><div className="text-xs text-slate-500">{name(e.driverId)}</div></td>

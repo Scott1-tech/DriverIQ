@@ -1,50 +1,77 @@
 import Link from "next/link";
 import { load } from "@/data/session";
-import { Avatar, MiniBar, Pill, ScoreBadge, Trend, bandFor } from "@/components/ui";
+import { Avatar, MiniBar, ScoreBadge, Trend } from "@/components/ui";
 import { CompanySwitch } from "@/components/CompanySwitch";
-import { CATEGORIES, CATEGORY_LABEL, type CompanyId } from "@/domain/types";
+import { driverFacts } from "@/data/stats";
+import { TYPE_LABEL, TYPE_RULE, DEFAULT_TYPE_RULES, type DriverType } from "@/domain/driverTypes";
+import type { CompanyId } from "@/domain/types";
 
-export default async function Drivers({ searchParams }: { searchParams: Promise<{ risk?: string; co?: string; min?: string; max?: string }> }) {
-  const { risk, co, min, max } = await searchParams;
+const TYPES = Object.keys(TYPE_LABEL) as DriverType[];
+
+export default async function Drivers({ searchParams }: { searchParams: Promise<{ band?: string; risk?: string; co?: string; type?: string; min?: string; max?: string }> }) {
+  const sp = await searchParams;
+  const band = sp.band ?? ({ high: "act", medium: "watch", low: "good" } as Record<string, string>)[sp.risk ?? ""];
+  const { co, type, min, max } = sp;
   const { model, user } = await load();
   const allowed = user.memberships.map((m) => m.company);
+  const facts = driverFacts(model);
   const base = model.drivers.filter((d) => !co || d.companyId === (co as CompanyId));
-  const count = (t?: string) => (t ? base.filter((d) => d.tier === t).length : base.length);
   const lo = Number(min ?? 0), hi = Number(max ?? 100);
-  const rows = base.filter((d) => !risk || d.tier === risk).filter((d) => (min || max ? d.score != null && d.score >= lo && d.score <= hi : true)).sort((a, b) => (a.score ?? 101) - (b.score ?? 101));
-  const href = (t?: string) => `/drivers?${new URLSearchParams({ ...(t ? { risk: t } : {}), ...(co ? { co } : {}) })}`;
+  const rows = base.filter((d) => !band || d.band === band).filter((d) => !type || facts.get(d.id)?.types.includes(type as DriverType))
+    .filter((d) => (min || max ? d.score != null && d.score >= lo && d.score <= hi : true));
+  const attention = rows.filter((d) => d.score != null && d.score < model.rs.bands.good).sort((a, b) => a.score! - b.score!);
+  const good = rows.filter((d) => d.score != null && d.score >= model.rs.bands.good).sort((a, b) => b.score! - a.score!);
+  const fresh = rows.filter((d) => d.score == null);
+  const q = (p: Record<string, string | undefined>) => `/drivers?${new URLSearchParams(Object.entries({ co, band, type, ...p }).filter(([, v]) => v) as [string, string][])}`;
+  const nBand = (b?: string) => base.filter((d) => !b || d.band === b).length;
+
+  const Table = ({ list, title }: { list: typeof rows; title: string }) => (
+    <section className="card overflow-x-auto">
+      <h2 className="px-5 pt-4 text-sm font-semibold text-slate-700">{title} · {list.length}</h2>
+      <table className="t">
+        <thead><tr><th>#</th><th>Driver</th><th>Score</th><th>Type</th><th className="text-right">Viol.</th><th className="text-right">Severe · OOS</th><th className="text-right">Acc. P / NP</th><th className="text-right">On-time</th><th className="text-right">Days out</th></tr></thead>
+        <tbody>
+          {list.map((d, i) => { const f = facts.get(d.id)!; return (
+            <tr key={d.id}>
+              <td className="num text-slate-400">{i + 1}</td>
+              <td><Link href={`/drivers/${d.id}`} className="flex items-center gap-3"><Avatar initials={d.initials} size={30} /><div><div className="font-medium">{d.name}</div><div className="text-xs text-slate-500">{d.companyId} · {d.unitId.slice(1)}</div></div></Link></td>
+              <td><div className="flex items-center gap-2"><ScoreBadge score={d.score} /><div className="w-16">{d.score != null && <MiniBar value={d.score} />}</div><Trend delta={d.trend} /></div></td>
+              <td><div className="flex max-w-56 flex-wrap gap-1">{f.types.filter((t) => t !== "clean").slice(0, 3).map((t) => <Link key={t} href={q({ type: t })} className="pill bg-slate-100 text-[11px] text-slate-600">{TYPE_LABEL[t]}</Link>)}{f.types.includes("clean") && <span className="pill bg-green-50 text-[11px] text-[var(--good)]">Clean</span>}</div></td>
+              <td className="num text-right">{f.violations12}</td>
+              <td className="num text-right">{f.severe12 ? <b className="text-[var(--act)]">{f.severe12}</b> : 0} · {f.oos12 ? <b className="text-[var(--act)]">{f.oos12}</b> : 0}</td>
+              <td className="num text-right">{f.preventable12 ? <b className="text-[var(--act)]">{f.preventable12}</b> : 0} / {f.nonPreventable12}</td>
+              <td className={`num text-right ${f.onTimePct != null && f.onTimePct < 90 ? "font-bold text-[var(--act)]" : ""}`}>{f.onTimePct ?? "–"}%</td>
+              <td className={`num text-right ${f.daysOut >= 28 ? "font-bold text-[var(--watch)]" : ""}`}>{f.daysOut}</td>
+            </tr>
+          ); })}
+        </tbody>
+      </table>
+    </section>
+  );
+
   return (
     <div className="fade mx-auto max-w-7xl space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3"><h1 className="text-2xl font-bold">Drivers</h1><CompanySwitch current={co} base="/drivers" allowed={allowed} /></div>
       <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
-        {([[undefined, "All", "#0f1e3d"], ["high", "High risk", "var(--act)"], ["medium", "Medium", "var(--watch)"], ["low", "Low", "var(--good)"]] as const).map(([t, l, c]) => (
-          <Link key={l} href={href(t)} className={`card p-4 ${risk === t ? "ring-2 ring-[var(--navy)]" : ""}`}>
-            <div className="num text-3xl font-extrabold" style={{ color: c }}>{count(t)}</div><div className="text-sm text-slate-500">{l}</div>
-          </Link>
+        {([[undefined, "All", "#0f1e3d"], ["act", "Act · under 70", "var(--act)"], ["watch", "Watch · 70–84", "var(--watch)"], ["good", "Good · 85+", "var(--good)"]] as const).map(([b, l, c]) => (
+          <Link key={l} href={q({ band: b })} className={`card p-4 ${band === b ? "ring-2 ring-[var(--navy)]" : ""}`}><div className="num text-3xl font-extrabold" style={{ color: c }}>{nBand(b)}</div><div className="text-sm text-slate-500">{l}</div></Link>
         ))}
       </div>
-      <form className="flex flex-wrap items-center gap-2 text-sm" action="/drivers">
-        {risk && <input type="hidden" name="risk" value={risk} />}{co && <input type="hidden" name="co" value={co} />}
-        <span className="text-slate-500">Score</span>
-        <input name="min" type="number" min={0} max={100} defaultValue={min} placeholder="0" className="input w-20" />–
-        <input name="max" type="number" min={0} max={100} defaultValue={max} placeholder="100" className="input w-20" />
-        <button className="btn btn-ghost">Filter</button>
-      </form>
-      <div className="card overflow-x-auto">
-        <table className="t">
-          <thead><tr><th>Driver</th><th>Company</th><th>Score</th>{CATEGORIES.map((c) => <th key={c}>{CATEGORY_LABEL[c]}</th>)}</tr></thead>
-          <tbody>
-            {rows.map((d) => (
-              <tr key={d.id}>
-                <td><Link href={`/drivers/${d.id}`} className="flex items-center gap-3"><Avatar initials={d.initials} size={32} /><div><div className="font-medium">{d.name}</div><div className="text-xs text-slate-500">Truck {d.unitId.slice(1)}</div></div></Link></td>
-                <td>{d.companyId}</td>
-                <td><div className="flex items-center gap-2"><ScoreBadge score={d.score} /><div className="w-20">{d.score != null && <MiniBar value={d.score} />}</div><Trend delta={d.trend} /></div></td>
-                {CATEGORIES.map((c) => <td key={c}>{d.isNew ? <span className="text-xs text-slate-400">–</span> : <Pill band={bandFor(d.categories[c])}><span className="num">{d.categories[c]}</span></Pill>}</td>)}
-              </tr>
-            ))}
-          </tbody>
-        </table>
+      <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+        {TYPES.map((t) => { const n = base.filter((d) => facts.get(d.id)?.types.includes(t)).length; return (
+          <Link key={t} href={q({ type: type === t ? undefined : t })} className={`rounded-xl border bg-white p-3 ${type === t ? "border-[var(--navy)] ring-1 ring-[var(--navy)]" : "border-slate-100"}`}>
+            <div className="flex items-baseline justify-between"><b className="num text-xl">{n}</b><span className="num text-xs text-slate-400">{base.length ? Math.round((100 * n) / base.length) : 0}%</span></div>
+            <div className="text-sm font-medium">{TYPE_LABEL[t]}</div><div className="text-[11px] text-slate-400">{TYPE_RULE[t](DEFAULT_TYPE_RULES)}</div>
+          </Link>
+        ); })}
       </div>
+      <form className="flex flex-wrap items-center gap-2 text-sm" action="/drivers">
+        {band && <input type="hidden" name="band" value={band} />}{co && <input type="hidden" name="co" value={co} />}{type && <input type="hidden" name="type" value={type} />}
+        <span className="text-slate-500">Score</span><input name="min" type="number" min={0} max={100} defaultValue={min} placeholder="0" className="input w-20" />–<input name="max" type="number" min={0} max={100} defaultValue={max} placeholder="100" className="input w-20" /><button className="btn btn-ghost">Filter</button>
+      </form>
+      <Table list={attention} title="Needs attention" />
+      <Table list={good} title="Good performance" />
+      {fresh.length > 0 && <Table list={fresh} title="New drivers" />}
     </div>
   );
 }

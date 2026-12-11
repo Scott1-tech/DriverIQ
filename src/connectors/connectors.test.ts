@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { normalizeBasics, normalizeViolation } from "./fmcsa";
+import { normalizeBasics, normalizeViolation, normalizeInspection, verifyCarrier } from "./fmcsa";
 import { normalizeLoad, normalizeClaim, authHeaders, datatruck } from "./datatruck";
 import { normalizeMvr } from "./sambasafety";
 import { getJson, redact } from "./http";
@@ -85,5 +85,23 @@ describe("DataTruck claims", () => {
   it("routes by resource kind", () => {
     const raw = { source: "datatruck" as const, externalId: "claims:5", companyId: "PTG" as const, fetchedAt: "", payload: { kind: "claims", id: 5, date: "2026-09-01" } };
     expect(datatruck.normalize(raw)[0].type).toBe("accident");
+  });
+});
+
+describe("FMCSA open data join", () => {
+  it("inspection + violations + units → events with VIN hint for matching", () => {
+    const evs = normalizeInspection("PTG", { inspection_id: "1", report_number: "TX01", insp_date: "2026-10-01", report_state: "TX", insp_level_id: "2" },
+      [{ viol_code: "393.9", severity_weight: "2" }], [{ insp_unit_type_desc: "Truck Tractor", insp_unit_vehicle_id_number: "VIN9" }]);
+    expect(evs.map((e) => e.type)).toEqual(["inspection", "violation"]);
+    expect(evs[1]).toMatchObject({ externalRef: "TX01", code: "393.9", attributes: { matchHints: { vin: "VIN9", reportNumber: "TX01" } } });
+  });
+  it("verifies DOT + MC via QCMobile", async () => {
+    process.env.FMCSA_WEBKEY = "k";
+    const f = (async (u: string) => Response.json(String(u).includes("docket-number")
+      ? { content: [{ carrier: { dotNumber: 3688109 } }] }
+      : { content: { carrier: { legalName: "PREMIER TRUCKING GROUP INC", allowedToOperate: "Y", phyCity: "Chicago", phyState: "IL" } } })) as typeof fetch;
+    const r = await verifyCarrier("3688109", "MC-1285564", f);
+    expect(r).toMatchObject({ legalName: "PREMIER TRUCKING GROUP INC", allowedToOperate: true, mcMatches: true });
+    delete process.env.FMCSA_WEBKEY;
   });
 });

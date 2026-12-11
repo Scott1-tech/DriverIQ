@@ -15,7 +15,7 @@ Import the repo in Vercel (framework: Next.js, no settings needed). It runs on s
 ## Layout
 - `src/domain` – pure scoring engine, pattern engine, matching, access rules (no IO; all tested)
 - `src/data` – deterministic sample data (150 drivers, 12 months) and read models
-- `src/app` – screens: Overview, Alerts, Drivers, Driver profile, Truck, Review queue, Add driver, Connections, Settings, proof pages
+- `src/app` – screens: Overview, Alerts, Patterns, Drivers, Codes, Driver profile, Inspection detail, Accident review, Truck, Review queue, Add driver, Connections, Settings
 
 ## Modes
 - **Demo**: Supabase not set up → sample data, role picker on the Settings page.

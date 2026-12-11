@@ -87,7 +87,7 @@ function build() {
       const at = when(), state = chance(0.5) ? home : pick(STATES);
       const insp = `TX${int(1000000, 9999999)}`;
       const nViol = chance(Math.min(0.9, 0.3 * risk)) ? int(1, Math.ceil(2 * risk)) : 0;
-      push({ companyId: d.companyId, type: "inspection", source: src("fmcsa"), externalRef: insp, occurredAt: at, state, driverId: d.id, unitId: d.unitId, attributes: { level: int(1, 3), violationCount: nViol, title: "Inspection" } });
+      push({ companyId: d.companyId, type: "inspection", source: src("fmcsa"), externalRef: insp, occurredAt: at, state, driverId: d.id, unitId: d.unitId, attributes: { level: int(1, 3), violationCount: nViol, title: "Inspection", county: pick(["Harris", "Dallas", "Shelby", "Davidson", "Cook", "Fulton", "Maricopa", "Pulaski"]) } });
       for (let j = 0; j < nViol; j++) {
         const code = pick(CODES);
         const a: EventAttributes = { severity: code.severity, oos: !code.equipment && chance(0.07), title: code.label };
@@ -100,7 +100,7 @@ function build() {
       const at = when();
       const fault = pick(["preventable", "non_preventable", "pending"] as const);
       const inj = chance(0.3), tow = chance(0.4);
-      push({ companyId: d.companyId, type: "accident", source: "datatruck", externalRef: `CLM-${int(20000, 99999)}`, occurredAt: at, state: pick(STATES), driverId: d.id, unitId: d.unitId, attributes: { fault, injury: inj, towaway: tow, title: tow ? "Accident · towaway" : "Accident" } });
+      push({ companyId: d.companyId, type: "accident", source: "datatruck", externalRef: `CLM-${int(20000, 99999)}`, occurredAt: at, state: pick(STATES), driverId: d.id, unitId: d.unitId, attributes: { fault, injury: inj, towaway: tow, title: tow ? "Accident · towaway" : "Accident", cost: int(2, 90) * 1000, place: `${pick(["I-40", "I-35", "I-80", "I-10", "US-65", "Yard"])} · ${pick(STATES)}`, what: fault === "non_preventable" ? pick(["other_hit_us", "parked", "road_weather"] as const) : undefined, hoursIntoShift: int(0, 13) } });
     }
     // late loads
     const nLate = Math.round(int(0, 4) * risk * (span / 365));

@@ -6,7 +6,9 @@ import { useState } from "react";
 const ITEMS = [
   { href: "/", label: "Overview", icon: "◉" },
   { href: "/alerts", label: "Alerts", icon: "⚑", badge: true },
+  { href: "/patterns", label: "Patterns", icon: "◈" },
   { href: "/drivers", label: "Drivers", icon: "👤" },
+  { href: "/codes", label: "Codes", icon: "§" },
   { href: "/review", label: "Review queue", icon: "⚖" },
   { href: "/add-driver", label: "Add driver", icon: "＋" },
   { href: "/connections", label: "Connections", icon: "⇄" },

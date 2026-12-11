@@ -4,7 +4,7 @@ const TILES: Record<string, [number, number]> = {
   AZ:[2,5],NM:[3,5],KS:[4,5],AR:[5,5],TN:[6,5],NC:[7,5],SC:[8,5],DC:[9,5],OK:[4,6],LA:[5,6],MS:[6,6],AL:[7,6],GA:[8,6],HI:[0,7],TX:[4,7],FL:[9,7],
 };
 const color = (n: number) => (n === 0 ? "#eef2f7" : n <= 2 ? "#fde68a" : n <= 4 ? "#fb923c" : "#dc2626");
-export function StateMap({ counts }: { counts: Record<string, number> }) {
+export function StateMap({ counts, hrefFor, selected }: { counts: Record<string, number>; hrefFor?: (st: string) => string; selected?: string }) {
   const s = 30, g = 3;
   return (
     <div>
@@ -12,10 +12,10 @@ export function StateMap({ counts }: { counts: Record<string, number> }) {
         {Object.entries(TILES).map(([st, [x, y]]) => {
           const n = counts[st] ?? 0;
           return (
-            <g key={st}>
-              <rect x={x * (s + g)} y={y * (s + g)} width={s} height={s} rx="5" fill={color(n)}><title>{`${st}: ${n}`}</title></rect>
+            <a key={st} href={hrefFor?.(st)}>
+              <rect x={x * (s + g)} y={y * (s + g)} width={s} height={s} rx="5" fill={color(n)} stroke={selected === st ? "#0f1e3d" : "none"} strokeWidth="2.5"><title>{`${st}: ${n}`}</title></rect>
               <text x={x * (s + g) + s / 2} y={y * (s + g) + s / 2 + 4} textAnchor="middle" fontSize="10" fontWeight="600" fill={n >= 3 ? "white" : "#475569"}>{st}</text>
-            </g>
+            </a>
           );
         })}
       </svg>
