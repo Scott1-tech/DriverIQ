@@ -7,6 +7,8 @@ import { StateMap } from "@/components/StateMap";
 import { CompanySwitch } from "@/components/CompanySwitch";
 import { CSA_THRESHOLDS } from "@/data/seed";
 import type { CompanyId } from "@/domain/types";
+import { liveCsa } from "@/data/live";
+import { CARRIERS } from "@/domain/companies";
 
 const DAY = 86_400_000;
 type SP = Promise<{ co?: string; tab?: string }>;
@@ -41,7 +43,10 @@ export default async function Overview({ searchParams }: { searchParams: SP }) {
   const hot = Object.entries(v90.reduce<Record<string, number>>((m, e) => { const k = `${e.state}|${e.code}`; m[k] = (m[k] ?? 0) + 1; return m; }, {})).sort((a, b) => b[1] - a[1]).slice(0, 5);
 
   const csaCo = company ?? "PTG";
-  const csaRows = model.csa.filter((c) => c.company === csaCo).map((c) => ({ basic: c.basic, percentile: c.percentile, threshold: CSA_THRESHOLDS[c.basic] }));
+  const live = await liveCsa([csaCo]);
+  const csaRows = live
+    ? Object.keys(CSA_THRESHOLDS).map((b) => { const r = live.find((x) => x.basic === b); return { basic: b, percentile: r?.percentile ?? null, threshold: r?.threshold ?? CSA_THRESHOLDS[b] }; })
+    : model.csa.filter((c) => c.company === csaCo).map((c) => ({ basic: c.basic, percentile: c.percentile, threshold: CSA_THRESHOLDS[c.basic] }));
   const attention = [...scored].sort((a, b) => a.score! - b.score!).slice(0, 6);
   const top = [...scored].sort((a, b) => b.score! - a.score!).slice(0, 5);
   const list = tab === "top" ? top : attention;
@@ -86,7 +91,7 @@ export default async function Overview({ searchParams }: { searchParams: SP }) {
       </div>
 
       <div className="grid gap-5 lg:grid-cols-2">
-        <Card title={`CSA BASICs · ${csaCo}`} right={<span className="text-xs text-slate-400">FMCSA SMS</span>}><CsaPanel rows={csaRows} /></Card>
+        <Card title={`CSA BASICs · ${csaCo}`} right={<span className={`text-xs ${live ? "text-[var(--good)]" : "text-slate-400"}`}>{live ? "● Live" : "Sample"} · DOT {CARRIERS[csaCo].dot}</span>}><CsaPanel rows={csaRows} /></Card>
         <Card title="Top risky behaviours · 30d" right={<span className="text-xs text-slate-400">Samsara</span>}>
           <div className="space-y-3">
             {behaviours.map((b) => (
