@@ -270,6 +270,15 @@ alter table driver_scores_monthly enable row level security;
 create policy dsm_read on driver_scores_monthly for select using (company_id = any (app_company_ids()));
 create trigger tasks_audit after insert or update on tasks for each row execute function audit_trigger();
 
+-- ===== supabase/migrations/20261216000000_fix_company_access.sql =====
+-- FIX: app_company_ids() returned an empty array (not NULL) when the login token had no company_ids,
+-- so coalesce() never fell back to memberships and every signed-in user saw no rows.
+-- Verified on Postgres 16 with RLS as `authenticated`: before = 0 rows, after = own company only.
+create or replace function app_company_ids() returns text[] language sql stable security definer set search_path = public as $$
+  select case when auth.jwt() ? 'company_ids' then array(select jsonb_array_elements_text(auth.jwt() -> 'company_ids'))
+              else array(select company_id from memberships where user_id = auth.uid()) end
+$$;
+
 -- ===== Owner admin =====
 insert into memberships (user_id, company_id, role)
 select u.id, c.id, 'admin' from auth.users u cross join companies c
