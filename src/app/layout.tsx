@@ -15,7 +15,7 @@ function SetupNeeded({ message }: { message: string }) {
       <div className="card max-w-lg space-y-3 p-6">
         <div className="text-2xl font-extrabold">Driver<span className="text-sky-600">IQ</span> · setup</div>
         {missingTables ? (
-          <p className="text-sm">Database is empty. In Supabase → <b>SQL Editor</b>, run <code>supabase/setup.sql</code>, then reload.</p>
+          <p className="text-sm">Database is empty. <a href="/setup" className="font-semibold text-sky-700">Run first setup →</a></p>
         ) : /membership|company/i.test(message) ? (
           <p className="text-sm">Your user has no company access. Run the last block of <code>setup.sql</code> with your email.</p>
         ) : (

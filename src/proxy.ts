@@ -14,7 +14,7 @@ export async function proxy(req: NextRequest) {
     },
   });
   const { data } = await sb.auth.getUser();
-  if (!data.user && !req.nextUrl.pathname.startsWith("/login") && !req.nextUrl.pathname.startsWith("/auth")) {
+  if (!data.user && !req.nextUrl.pathname.startsWith("/login") && !req.nextUrl.pathname.startsWith("/auth") && !req.nextUrl.pathname.startsWith("/setup")) {
     return NextResponse.redirect(new URL("/login", req.url));
   }
   return res;

@@ -1,0 +1,39 @@
+import { redirect } from "next/navigation";
+import { z } from "zod";
+import { authConfigured, userClient } from "@/lib/supabase";
+import { dbConfigured } from "@/db/repo";
+
+export const dynamic = "force-dynamic";
+
+async function runSetup(fd: FormData) {
+  "use server";
+  const { bootstrap } = await import("@/db/bootstrap");
+  const email = z.string().email().parse(String(fd.get("email") ?? "").trim());
+  const password = z.string().min(10, "Password: at least 10 characters").parse(fd.get("password"));
+  try { await bootstrap(email, password); } catch (e) { redirect(`/setup?e=${encodeURIComponent((e as Error).message)}`); }
+  const sb = await userClient();
+  await sb.auth.signInWithPassword({ email, password });
+  redirect("/");
+}
+
+export default async function Setup({ searchParams }: { searchParams: Promise<{ e?: string }> }) {
+  const { e } = await searchParams;
+  const { canBootstrap, setupState } = await import("@/db/bootstrap");
+  const missing = [!authConfigured() && "Supabase URL / publishable key", !dbConfigured() && "Supabase secret (service role) key", !canBootstrap() && "POSTGRES_URL"].filter(Boolean);
+  let done = false, err = e;
+  if (!missing.length) { try { done = (await setupState()).hasAdmin; } catch (x) { err = (x as Error).message; } }
+  if (done) redirect("/login");
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-[var(--navy)] p-4">
+      <form action={runSetup} className="card w-full max-w-sm space-y-4 p-6">
+        <div className="text-2xl font-extrabold">Driver<span className="text-sky-600">IQ</span> · first setup</div>
+        <p className="text-sm text-slate-600">Creates the database and your admin account for all 5 companies. Works once.</p>
+        {missing.length > 0 && <div className="rounded-lg bg-amber-50 p-2 text-sm text-amber-900">Missing in Vercel: {missing.join(", ")}</div>}
+        {err && <div className="rounded-lg bg-red-50 p-2 text-sm text-[var(--act)]">{err}</div>}
+        <input name="email" type="email" required placeholder="Your email" className="input" autoComplete="email" />
+        <input name="password" type="password" required minLength={10} placeholder="New password (10+ characters)" className="input" autoComplete="new-password" />
+        <button className="btn w-full" disabled={missing.length > 0}>Set up DriverIQ</button>
+      </form>
+    </div>
+  );
+}

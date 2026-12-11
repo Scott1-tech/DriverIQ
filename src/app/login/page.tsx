@@ -28,6 +28,7 @@ export default async function Login({ searchParams }: { searchParams: Promise<{ 
         <input name="email" type="email" required placeholder="Email" className="input" autoComplete="email" />
         <input name="password" type="password" placeholder="Password (or leave empty for email link)" className="input" autoComplete="current-password" />
         <button className="btn w-full">Sign in</button>
+        <a href="/setup" className="block text-center text-xs text-slate-500">First time? Set up DriverIQ</a>
       </form>
     </div>
   );
