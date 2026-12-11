@@ -22,11 +22,12 @@ interface DtLoad { id: string | number; driver_id?: string | number; truck_id?: 
 /** Pure: a DataTruck load → late-load / refusal events. Late = actual after appointment (+15 min grace). */
 export function normalizeLoad(company: CompanyId, l: DtLoad): CanonicalEvent[] {
   const base = { companyId: company, source: "datatruck" as const, externalRef: `LD-${l.id}`, status: "unmatched" as const };
+  const matchHints = { sourceDriverId: l.driver_id == null ? undefined : String(l.driver_id), unitNumber: l.truck_id == null ? undefined : String(l.truck_id) };
   const out: CanonicalEvent[] = [];
-  if (l.refused) out.push({ ...base, type: "refusal", occurredAt: new Date(l.delivery_appointment ?? Date.now()).toISOString(), attributes: { approvedReason: !!l.refusal_reason_approved, title: "Refused load" } });
+  if (l.refused) out.push({ ...base, type: "refusal", occurredAt: new Date(l.delivery_appointment ?? Date.now()).toISOString(), attributes: { matchHints, approvedReason: !!l.refusal_reason_approved, title: "Refused load" } });
   if (l.delivery_appointment && l.delivery_actual && Date.parse(l.delivery_actual) - Date.parse(l.delivery_appointment) > 15 * 60_000) {
     const cause = ["driver", "shipper_receiver", "breakdown", "weather", "dispatch"].includes(l.late_cause ?? "") ? (l.late_cause as never) : undefined;
-    out.push({ ...base, type: "load", occurredAt: new Date(l.delivery_actual).toISOString(), attributes: { late: true, lateCause: cause, title: "Late load" } }); // no cause → review queue
+    out.push({ ...base, type: "load", occurredAt: new Date(l.delivery_actual).toISOString(), attributes: { matchHints, late: true, lateCause: cause, title: "Late load" } }); // no cause → review queue
   }
   return out;
 }

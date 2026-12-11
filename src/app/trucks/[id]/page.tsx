@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { load } from "@/data/session";
-import { SEED, codeInfo } from "@/data/seed";
+import { codeInfo } from "@/data/seed";
 import { Card, Tile } from "@/components/ui";
 
 export default async function Truck({ params }: { params: Promise<{ id: string }> }) {
@@ -11,7 +11,7 @@ export default async function Truck({ params }: { params: Promise<{ id: string }
   if (!u) notFound();
   const lines = model.unitLedger.filter((l) => l.unitId === id);
   const findings = model.findings.filter((f) => f.kind === "truck_repeat" && f.keys.unit === id);
-  const wos = SEED.workOrders.filter((w) => w.unitId === id);
+  const wos = model.workOrders.filter((w) => w.unitId === id);
   const driver = model.drivers.find((d) => d.unitId === id);
   return (
     <div className="fade mx-auto max-w-5xl space-y-5">

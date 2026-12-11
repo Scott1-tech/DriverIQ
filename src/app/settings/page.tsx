@@ -1,5 +1,5 @@
 import { load } from "@/data/session";
-import { resetDemo, saveSettings, setRole } from "../actions";
+import { resetDemo, saveSettings, setRole, signOut } from "../actions";
 import { Card } from "@/components/ui";
 import { WeightsTotal, PatternPreview } from "./Preview";
 import { CATEGORY_LABEL, COMPANIES } from "@/domain/types";
@@ -8,20 +8,27 @@ import { ROLE_LABEL } from "@/data/state";
 const PROTECTIONS = ["No proof, no points", "Fault decides points", "Late loads need cause", "Disputes freeze points", "Truck faults → truck", "Mileage-normalised", "30 days / 10 loads", "Score never terminates", "Every point explained", "Versioned rules"];
 
 export default async function Settings() {
-  const { model, state } = await load();
+  const { model, state, live, user } = await load();
   const rs = model.rs;
   const admin = state.role === "admin";
   return (
     <div className="fade mx-auto max-w-6xl space-y-5">
       <div className="flex items-center justify-between"><h1 className="text-2xl font-bold">Settings</h1><span className="pill bg-slate-100">Rules v{rs.version}</span></div>
 
+      {live ? (
+      <Card title="Signed in">
+        <form id="access" action={signOut} className="flex flex-wrap items-center gap-3 text-sm">
+          <span className="font-medium">{user.name}</span><span className="text-slate-500">{ROLE_LABEL[state.role]} · {state.companies.join(", ")}</span>
+          <button className="btn btn-ghost ml-auto">Sign out</button>
+        </form>
+      </Card>) : (
       <Card title="Access (demo sign-in)">
         <form id="access" action={setRole} className="flex flex-wrap items-center gap-3 text-sm">
           <select name="role" defaultValue={state.role} className="input w-48">{Object.entries(ROLE_LABEL).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select>
           {COMPANIES.map((c) => <label key={c} className="flex items-center gap-1"><input type="checkbox" name="companies" value={c} defaultChecked={state.companies.includes(c)} />{c}</label>)}
           <button className="btn">Apply</button>
         </form>
-      </Card>
+      </Card>)}
 
       {!admin ? <div className="card p-10 text-center text-slate-500">🔒 Admin only</div> : (
         <form action={saveSettings} className="space-y-5">

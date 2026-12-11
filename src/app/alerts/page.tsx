@@ -2,10 +2,9 @@ import Link from "next/link";
 import { load } from "@/data/session";
 import { markDone } from "../actions";
 import { Chip, Squares, BAND_COLOR, bandFor } from "@/components/ui";
-import { AS_OF } from "@/data/seed";
 
 const ICON = { driver: "👤", truck: "🚚", state: "📍", license: "🪪" } as const;
-const ago = (iso: string) => { const d = Math.round((Date.parse(AS_OF) - Date.parse(iso)) / 86_400_000); return d <= 0 ? "Today" : `${d}d ago`; };
+const ago = (iso: string, AS_OF: string) => { const d = Math.round((Date.parse(AS_OF) - Date.parse(iso)) / 86_400_000); return d <= 0 ? "Today" : `${d}d ago`; };
 
 export default async function Alerts({ searchParams }: { searchParams: Promise<{ k?: string }> }) {
   const { k } = await searchParams;
@@ -29,7 +28,7 @@ export default async function Alerts({ searchParams }: { searchParams: Promise<{
           <article key={a.id} className="card flex flex-col gap-3 p-4">
             <div className="flex items-start gap-2">
               <span className="text-xl" aria-hidden>{ICON[a.kind]}</span>
-              <div className="min-w-0 flex-1"><h3 className="truncate font-semibold">{a.title}</h3><div className="text-xs text-slate-500">{ago(a.at)} · {a.source} · {a.companyId}</div></div>
+              <div className="min-w-0 flex-1"><h3 className="truncate font-semibold">{a.title}</h3><div className="text-xs text-slate-500">{ago(a.at, model.asOf)} · {a.source} · {a.companyId}</div></div>
               <span className={`pill ${a.urgency === "act_now" ? "bg-red-50 text-[var(--act)]" : "bg-amber-50 text-[var(--watch)]"}`}>{a.urgency === "act_now" ? "ACT NOW" : "THIS WEEK"}</span>
             </div>
             <div className="flex items-end justify-between gap-3">

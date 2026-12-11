@@ -29,7 +29,7 @@ const MAJOR = /DUI|DWI|reckless|leaving the scene|suspen|revok|felony|A2\d|B0\d/
 export function normalizeMvr(company: CompanyId, v: MvrViolation): CanonicalEvent {
   const major = v.severity ? /major|serious/i.test(v.severity) : MAJOR.test(`${v.description} ${v.acdCode}`);
   return { companyId: company, type: "mvr_item", source: "sambasafety", externalRef: `MVR-${v.id}`, occurredAt: new Date(v.violationDate).toISOString(), status: "unmatched",
-    attributes: { mvrSeverity: major ? "major" : "minor", mvrVerified: false, title: v.description ?? (major ? "MVR major" : "MVR minor") } };
+    attributes: { matchHints: { cdl: v.licenseNumber, cdlState: v.licenseState }, mvrSeverity: major ? "major" : "minor", mvrVerified: false, title: v.description ?? (major ? "MVR major" : "MVR minor") } };
 }
 
 export const sambasafety: Connector = {

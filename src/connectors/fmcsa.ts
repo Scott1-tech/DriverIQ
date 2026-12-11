@@ -54,7 +54,7 @@ export function normalizeViolation(company: CompanyId, row: Record<string, strin
   return {
     companyId: company, type: "violation", code: String(code).trim(), source: "fmcsa", externalRef: String(insp),
     occurredAt: new Date(date).toISOString(), state: (row.report_state ?? row.state ?? "").slice(0, 2) || undefined,
-    status: "unmatched", attributes: { severity: Number(row.severity_weight ?? row.severity) || 1, oos: /^(y|true|1)$/i.test(row.oos ?? row.oos_indicator ?? ""), title: row.viol_desc ?? row.description },
+    status: "unmatched", attributes: { matchHints: { vin: row.vin ?? row.vehicle_id_number, plate: row.license_plate ?? row.unit_license, reportNumber: String(insp) }, severity: Number(row.severity_weight ?? row.severity) || 1, oos: /^(y|true|1)$/i.test(row.oos ?? row.oos_indicator ?? ""), title: row.viol_desc ?? row.description },
   };
 }
 

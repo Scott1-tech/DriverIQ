@@ -4,7 +4,8 @@ import { FindingStore, runAllPatterns, type Finding } from "@/domain/patterns";
 import type { RuleSet } from "@/domain/rules";
 import { CATEGORIES, type Band, type Category, type CompanyId, type DIQEvent, type Tier } from "@/domain/types";
 import { scopeRows, type User } from "@/domain/access";
-import { AS_OF, CSA, CSA_THRESHOLDS, SEED, codeInfo, type Driver } from "./seed";
+import { AS_OF as SAMPLE_AS_OF, CSA, CSA_THRESHOLDS, codeInfo, type Driver } from "./seed";
+import type { Dataset } from "./dataset";
 import type { AppState } from "./state";
 import { rulesOf } from "./state";
 
@@ -39,18 +40,21 @@ function applyDecisions(events: DIQEvent[], s: AppState): DIQEvent[] {
 }
 
 const cache = new Map<string, ReturnType<typeof compute>>();
-export function getModel(s: AppState, user: User) {
+let AS_OF = SAMPLE_AS_OF;
+export function getModel(s: AppState, user: User, ds: Dataset) {
+  if (ds.source === "db") return compute(s, user, ds); // live data: always fresh
   const key = JSON.stringify([s.rules, s.decisions, s.done, user.memberships]);
-  if (!cache.has(key)) { if (cache.size > 50) cache.clear(); cache.set(key, compute(s, user)); }
+  if (!cache.has(key)) { if (cache.size > 50) cache.clear(); cache.set(key, compute(s, user, ds)); }
   return cache.get(key)!;
 }
 
-function compute(s: AppState, user: User) {
+function compute(s: AppState, user: User, ds: Dataset) {
+  AS_OF = ds.source === "db" ? new Date().toISOString() : SAMPLE_AS_OF;
   const rs = rulesOf(s);
-  const allEvents = applyDecisions(SEED.events, s);
+  const allEvents = applyDecisions(ds.events, s);
   const events = scopeRows(user, allEvents);
-  const drivers = scopeRows(user, SEED.drivers);
-  const units = scopeRows(user, SEED.units);
+  const drivers = scopeRows(user, ds.drivers);
+  const units = scopeRows(user, ds.units);
   const byDriver = new Map<string, DIQEvent[]>();
   for (const e of events) if (e.driverId) (byDriver.get(e.driverId) ?? byDriver.set(e.driverId, []).get(e.driverId)!).push(e);
 
@@ -92,7 +96,7 @@ function compute(s: AppState, user: User) {
   const verified = events.filter((e) => e.status === "verified");
   const inspectionsByState: Record<string, number> = {};
   for (const e of verified) if (e.type === "inspection" && e.state) inspectionsByState[e.state] = (inspectionsByState[e.state] ?? 0) + 1;
-  const workOrdersClosed = Object.fromEntries(SEED.workOrders.filter((w) => w.closedAt).map((w) => [w.unitId, w.closedAt!]));
+  const workOrdersClosed = Object.fromEntries(ds.workOrders.filter((w) => w.closedAt).map((w) => [w.unitId, w.closedAt!]));
   const scoreHistory = Object.fromEntries(views.map((v) => [v.id, v.monthly.slice(-2).filter((m) => m.score != null).map((m) => ({ at: m.at, score: m.score! }))]));
   const behaviorMiles = Object.fromEntries(views.map((v) => [v.id, Math.round(v.miles / 26)]));
   const csa = CSA.filter((c) => user.memberships.some((m) => m.company === c.company)).map((c) => ({ ...c, threshold: CSA_THRESHOLDS[c.basic] }));
@@ -102,7 +106,7 @@ function compute(s: AppState, user: User) {
 
   const alerts = buildAlerts(views, verified, findings, units.map((u) => u.id));
   const unitLedger = verified.flatMap((e) => evaluateEvent(e, rs, { asOf: AS_OF }).filter((l) => l.target === "unit").map((l) => ({ ...l, unitId: e.unitId!, event: e })));
-  return { rs, events, verified, drivers: views, units, findings, alerts: alerts.filter((a) => !s.done.includes(a.id)), doneCount: alerts.filter((a) => s.done.includes(a.id)).length, unitLedger, csa, fleetRates };
+  return { asOf: AS_OF, source: ds.source, workOrders: ds.workOrders, notes: ds.notes, rs, events, verified, drivers: views, units, findings, alerts: alerts.filter((a) => !s.done.includes(a.id)), doneCount: alerts.filter((a) => s.done.includes(a.id)).length, unitLedger, csa, fleetRates };
 }
 
 function buildAlerts(views: DriverView[], verified: DIQEvent[], findings: Finding[], unitIds: string[]): Alert[] {

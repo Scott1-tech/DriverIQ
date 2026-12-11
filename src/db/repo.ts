@@ -50,3 +50,39 @@ export async function upsertEvents(r: RawRecord, hash: string, events: Canonical
 export async function logRun(run: { source: string; company_id: string; raw_count: number; event_count: number; quarantined: number; error?: string }) {
   await db().from("sync_runs").insert({ ...run, finished_at: new Date().toISOString() });
 }
+
+// ── Writes made on behalf of a person (permission already checked by the caller) ──
+export async function applyDecision(eventId: string, companyId: string, userId: string, d: { fault?: string; lateCause?: string; dispute?: string; match?: string; reject?: boolean }) {
+  const sb = db();
+  const { data: ev, error } = await sb.from("events").select("id, occurred_at, attributes").eq("id", eventId).eq("company_id", companyId).single();
+  if (error || !ev) throw new Error("Event not found");
+  const attributes = { ...ev.attributes };
+  const patch: Record<string, unknown> = {};
+  if (d.fault) { attributes.fault = d.fault; await sb.from("fault_decisions").insert({ company_id: companyId, event_id: eventId, fault: d.fault, decided_by: userId }); }
+  if (d.lateCause) { attributes.lateCause = d.lateCause; await sb.from("late_causes").insert({ company_id: companyId, event_id: eventId, cause: d.lateCause, decided_by: userId }); }
+  if (d.dispute) { attributes.dispute = d.dispute; await sb.from("disputes").insert({ company_id: companyId, event_id: eventId, kind: "dataqs", status: d.dispute, closed_at: d.dispute === "open" ? null : new Date().toISOString() }); if (d.dispute === "won") patch.status = "voided"; }
+  if (d.match) Object.assign(patch, { driver_id: d.match, status: "verified", match_method: "person", match_confidence: 1 });
+  if (d.reject) patch.status = "voided";
+  const { error: e2 } = await sb.from("events").update({ ...patch, attributes }).eq("id", eventId).eq("occurred_at", ev.occurred_at);
+  if (e2) throw e2;
+}
+export async function insertNote(companyId: string, driverId: string, userId: string, topic: string, signed: boolean) {
+  const { error } = await db().from("coaching_notes").insert({ company_id: companyId, driver_id: driverId, topic, signed, created_by: userId });
+  if (error) throw error;
+}
+export async function insertRuleVersion(version: number, ruleset: unknown, userId: string) {
+  const { error } = await db().from("rule_versions").insert({ version, ruleset, created_by: userId });
+  if (error) throw error;
+}
+export async function markAlertDone(alertId: string, userId: string) {
+  await db().from("alerts").update({ done_by: userId, done_at: new Date().toISOString() }).eq("id", alertId);
+}
+export async function eventCompany(eventId: string): Promise<string | null> {
+  const { data } = await db().from("events").select("company_id").eq("id", eventId).limit(1).maybeSingle();
+  return data?.company_id ?? null;
+}
+export async function driverCompany(driverId: string): Promise<string | null> {
+  const { data } = await db().from("drivers").select("company_id").eq("id", driverId).maybeSingle();
+  return data?.company_id ?? null;
+}
+export function serviceDb() { return db(); }

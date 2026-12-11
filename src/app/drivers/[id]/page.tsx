@@ -1,7 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { load } from "@/data/session";
-import { AS_OF, SEED } from "@/data/seed";
 import { addNote } from "../../actions";
 import { Avatar, Card, Chip, Pill, Ring, Tile, Trend, BAND_COLOR, bandFor } from "@/components/ui";
 import { CATEGORIES, CATEGORY_LABEL, type DIQEvent } from "@/domain/types";
@@ -14,6 +13,7 @@ export default async function Profile({ params, searchParams }: { params: Promis
   const { id } = await params;
   const { tab = "score", range = "all" } = await searchParams;
   const { model, state } = await load();
+  const AS_OF = model.asOf;
   const d = model.drivers.find((x) => x.id === id);
   if (!d) notFound();
   const rs = model.rs;
@@ -27,7 +27,7 @@ export default async function Profile({ params, searchParams }: { params: Promis
   const yearAgo = Date.parse(AS_OF) - 365 * DAY;
   const strip = ledger.filter((l) => Date.parse(l.date) >= yearAgo && l.eventId !== "rate:harsh" && ["accident", "violation", "load", "inspection"].includes(evMap.get(l.eventId)!.type));
   const monthIdx = (iso: string) => 11 - Math.floor((Date.parse(AS_OF) - Date.parse(iso)) / (30.4 * DAY));
-  const notes = [...state.notes.filter((n) => n.driverId === d.id), ...SEED.notes.filter((n) => n.driverId === d.id)];
+  const notes = [...state.notes.filter((n) => n.driverId === d.id), ...model.notes.filter((n) => n.driverId === d.id)];
   const unit = d.unitId;
   const tabHref = (t: string) => `/drivers/${d.id}?tab=${t}`;
   const per1kLabels: Record<string, string> = { speeding: "Speeding", harsh_brake: "Harsh braking", following: "Following", phone: "Phone use" };

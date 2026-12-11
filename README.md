@@ -17,6 +17,11 @@ Import the repo in Vercel (framework: Next.js, no settings needed). It runs on s
 - `src/data` – deterministic sample data (150 drivers, 12 months) and read models
 - `src/app` – screens: Overview, Alerts, Drivers, Driver profile, Truck, Review queue, Add driver, Connections, Settings, proof pages
 
+## Modes
+- **Demo**: Supabase not set up → sample data, role picker on the Settings page.
+- **Live**: Supabase variables set → sign-in required, data from the database, scheduled syncs, matching and alerts. See `docs/integrations.md`.
+
 ## Status
 Done: engines with all 10 fairness rules and pattern precision guards, all screens on sample data, versioned settings that re-score every driver, audit history, role/company scoping.
-Not yet: Supabase persistence + RLS, real connectors, notifications (email/SMS/push). Demo state (settings, decisions, notes) is kept in a per-browser cookie.
+Also built: Supabase schema with row-level security and audit log, sign-in, connectors (FMCSA, DataTruck, SambaSafety, Samsara + webhook), matching job, alert routing (SMS/email, 24 h escalation, 07:00 digest, delivery log).
+Not yet: Web Push to phones, claims-sheet connector, document upload storage, monthly FMCSA Portal SMS upload, the PTG pilot.

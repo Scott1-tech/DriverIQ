@@ -54,3 +54,23 @@ describe("http", () => {
     expect(redact("https://x/y?webKey=abc&a=1")).toBe("https://x/y?webKey=***&a=1");
   });
 });
+
+import { createHmac } from "node:crypto";
+import { normalizeSafetyEvent, verifySamsaraSignature } from "./samsara";
+describe("Samsara", () => {
+  const secret = Buffer.from("topsecret").toString("base64");
+  it("verifies Webhooks 2.0 signature and rejects tampering / stale", () => {
+    const body = '{"x":1}', ts = "1765000000";
+    const sig = "v1=" + createHmac("sha256", Buffer.from(secret, "base64")).update(`v1:${ts}:${body}`).digest("hex");
+    expect(verifySamsaraSignature(body, ts, sig, secret, 1765000010)).toBe(true);
+    expect(verifySamsaraSignature(body + " ", ts, sig, secret, 1765000010)).toBe(false);
+    expect(verifySamsaraSignature(body, ts, sig, secret, 1765009999)).toBe(false);
+  });
+  it("maps speeding with mph over, phone starts unconfirmed", () => {
+    const [s] = normalizeSafetyEvent("PTG", { id: "1", time: "2026-10-01T00:00:00Z", driver: { id: "77" }, behaviorLabels: [{ label: "Speeding" }], speedingMetadata: { postedSpeedLimitMilesPerHour: 55, maxSpeedMilesPerHour: 72, durationMs: 90000 } });
+    expect(s.attributes).toMatchObject({ behavior: "speeding", mphOver: 17, durationSec: 90 });
+    const [p] = normalizeSafetyEvent("PTG", { id: "2", time: "2026-10-01T00:00:00Z", behaviorLabels: [{ label: "Mobile Usage" }] });
+    expect(p.attributes).toMatchObject({ behavior: "phone", reviewerConfirmed: false });
+    expect(normalizeSafetyEvent("PTG", { id: "3", time: "2026-10-01T00:00:00Z", behaviorLabels: [{ label: "Other" }] })).toHaveLength(0);
+  });
+});

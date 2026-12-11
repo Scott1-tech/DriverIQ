@@ -2,12 +2,12 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { load } from "@/data/session";
 import { evaluateEvent } from "@/domain/scoring";
-import { AS_OF } from "@/data/seed";
 import { Card } from "@/components/ui";
 
 export default async function Proof({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const { model } = await load();
+  const AS_OF = model.asOf;
   const e = model.events.find((x) => x.id === id);
   if (!e) notFound();
   const lines = evaluateEvent(e, model.rs, { asOf: AS_OF });

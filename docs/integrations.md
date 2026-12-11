@@ -109,4 +109,33 @@ The 30-minute and hourly schedules need **Vercel Pro**, because Hobby runs sched
 - `audit_log` is written by triggers and can never be edited or deleted.
 - CDL numbers are stored encrypted.
 
-**Not done yet:** the screens still read sample data, and new records are not yet matched to drivers or scored automatically. Supabase sign-in also still has to be added.
+Once `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_ANON_KEY` are set, the app requires sign-in. Every screen then reads from the database instead of sample data, and the row-level security described above applies to each user.
+
+## 9. Sign-in and users
+1. In Supabase, go to Authentication → Users → **Invite user** and enter each person's email.
+2. Give each person their companies and role. In the SQL Editor run:
+   `insert into memberships (user_id, company_id, role) select id, 'PTG', 'safety_manager' from auth.users where email = 'name@company.com';`
+   Run it once per company the person should see.
+3. Insert the starting rules, once:
+   `insert into rule_versions (version, ruleset) values (1, '<paste DEFAULT_RULESET as JSON>');`
+   Or skip this step: until you do, the app uses the built-in defaults.
+
+## 10. What runs automatically (vercel.json)
+| Every | Job |
+|---|---|
+| 10 min | Samsara safety events |
+| 15 min | DataTruck loads |
+| 15 min | Matching: match ≥0.95 is verified, 0.70–0.94 goes to the Review queue |
+| 15 min | Alerts: ACT NOW sent by SMS (and email if chosen); escalated to the manager after 24 h with no action |
+| hourly | SambaSafety, plus the THIS WEEK email digest at 07:00 in each recipient's time zone |
+| daily | FMCSA |
+
+The Samsara webhook goes in Samsara → Settings → Webhooks → add `https://<app>/api/webhooks/samsara`. Copy the secret it shows into `SAMSARA_WEBHOOK_SECRET`.
+
+## 11. Alerts by email and SMS
+- **Email (Resend):** create an account, verify your sending domain, then set `RESEND_API_KEY` and `ALERT_FROM_EMAIL`.
+- **SMS (Twilio):** buy a number and complete **A2P 10DLC** registration. Carriers block business texts without it, and approval takes about 1–3 weeks. Create a Messaging Service, then set `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN` and `TWILIO_MESSAGING_SERVICE_SID`.
+- **Who gets what:** one `notification_prefs` row per person, company and urgency. Set the channels, the email and phone to send to, the time zone, and whether the person is the manager who receives escalations.
+- **Delivery log:** every send, failure and escalation is recorded in `alert_deliveries`. Each message is sent only once.
+
+The full list of settings is in `.env.example`.

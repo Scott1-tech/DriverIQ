@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { load } from "@/data/session";
-import { AS_OF, codeInfo } from "@/data/seed";
+import { codeInfo } from "@/data/seed";
 import { Card, MiniBar, Ring, ScoreBadge, Spark, Avatar, Chip, Trend } from "@/components/ui";
 import { CsaPanel } from "@/components/CsaPanel";
 import { StateMap } from "@/components/StateMap";
@@ -16,6 +16,7 @@ type SP = Promise<{ co?: string; tab?: string }>;
 export default async function Overview({ searchParams }: { searchParams: SP }) {
   const { co, tab } = await searchParams;
   const { model, user } = await load();
+  const AS_OF = model.asOf;
   const allowed = user.memberships.map((m) => m.company);
   const company = allowed.includes(co as CompanyId) ? (co as CompanyId) : undefined;
   const inCo = <T extends { companyId: CompanyId }>(xs: T[]) => (company ? xs.filter((x) => x.companyId === company) : xs);
