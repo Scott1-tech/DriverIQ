@@ -22,9 +22,9 @@ const pct = (a: number, b: number) => (b ? Math.round((100 * (a - b)) / b) : a ?
 
 function Delta({ now, prev, upIsBad = true, suffix = "" }: { now: number; prev: number; upIsBad?: boolean; suffix?: string }) {
   const d = +(now - prev).toFixed(1);
-  if (!d) return <span className="text-[11px] text-slate-400">±0</span>;
+  if (!d) return <span className="text-xs text-slate-500">±0</span>;
   const bad = upIsBad ? d > 0 : d < 0;
-  return <span className={`num text-[11px] font-semibold ${bad ? "text-[var(--act)]" : "text-[var(--good)]"}`}>{d > 0 ? "▲" : "▼"}{Math.abs(d)}{suffix}</span>;
+  return <span className={`num text-xs font-semibold ${bad ? "text-[var(--act)]" : "text-[var(--good)]"}`}>{d > 0 ? "▲" : "▼"}{Math.abs(d)}{suffix}</span>;
 }
 
 export default async function Companies({ searchParams }: { searchParams: Promise<{ c?: string; p?: string; st?: string; m?: string; basic?: string }> }) {
@@ -145,16 +145,16 @@ export default async function Companies({ searchParams }: { searchParams: Promis
     <div className="fade mx-auto max-w-7xl space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div><h1 className="text-2xl font-bold">{COMPANY_NAMES[co]}</h1><div className="text-sm text-slate-500">{co} · {drivers.length} drivers · DOT {CARRIERS[co].dot} · MC {CARRIERS[co].mc}</div></div>
-        <div className="flex gap-1 rounded-xl bg-slate-200/60 p-1">{allowed.map((c) => <Link key={c} href={`/companies?c=${c}`} className={`rounded-lg px-4 py-1.5 text-sm font-semibold ${c === co ? "bg-white shadow" : "text-slate-600"}`}>{c}</Link>)}</div>
+        <div className="flex gap-2 overflow-x-auto pb-1">{allowed.map((c) => <Chip key={c} href={`/companies?c=${c}`} active={c === co}>{c}</Chip>)}</div>
       </div>
 
       <section className="card border-l-4 border-[var(--act)] p-4 sm:p-5">
         <h2 className="mb-3 text-sm font-semibold">{issues.length} issues · {issues.filter((i) => i.u === "act_now").length} act now</h2>
         <ul className="divide-y divide-slate-100">{issues.map((i) => (
           <li key={i.title} className="flex flex-wrap items-center gap-3 py-2.5">
-            <span className={`pill ${i.u === "act_now" ? "bg-red-600 text-white" : "bg-amber-100 text-[var(--watch)]"}`}>{i.u === "act_now" ? "ACT NOW" : "THIS WEEK"}</span>
+            <span className={`pill ${i.u === "act_now" ? "bg-red-600 text-white" : "bg-amber-100 text-[var(--watch-text)]"}`}>{i.u === "act_now" ? "ACT NOW" : "THIS WEEK"}</span>
             <div className="min-w-0 flex-1"><div className="font-semibold">{i.title}</div><div className="text-xs text-slate-500">{i.reason}</div></div>
-            <div className="text-right"><div className="num text-xl font-extrabold">{i.big}</div>{i.change && <div className="text-[11px] text-slate-500">{i.change}</div>}</div>
+            <div className="text-right"><div className="num text-xl font-extrabold">{i.big}</div>{i.change && <div className="text-xs text-slate-500">{i.change}</div>}</div>
             <Link href={i.href} className="btn">{i.action}</Link>
           </li>
         ))}{!issues.length && <li className="py-3 text-sm text-[var(--good)]">✓ No issues</li>}</ul>
@@ -163,11 +163,11 @@ export default async function Companies({ searchParams }: { searchParams: Promis
       <div className="grid grid-cols-2 gap-3 md:grid-cols-6">
         {[["Avg driver score", sc.avg ?? "–", `rank #${rank} of ${allowed.length}`], ["Good drivers", good, `of ${drivers.length}`], ["In Act", act, <Delta key="a" now={act} prev={actPrev} />],
           [`Violations · ${months[5].slice(5)}`, vMonth(months[5]), <Delta key="v" now={vMonth(months[5])} prev={vMonth(months[4])} />], ["On-time", `${ot}%`, <Delta key="o" now={ot} prev={onTimeM(months[4])} upIsBad={false} />], ["Open issues", issues.length, `${issues.filter((i) => i.u === "act_now").length} act now`]].map(([l, v, s]) => (
-          <div key={String(l)} className="card p-4"><div className="text-[11px] font-semibold uppercase text-slate-500">{l}</div><div className="num text-2xl font-extrabold">{v}</div><div className="text-[11px] text-slate-500">{s}</div></div>
+          <div key={String(l)} className="card p-4"><div className="text-xs font-semibold uppercase text-slate-500">{l}</div><div className="num text-2xl font-extrabold">{v}</div><div className="text-xs text-slate-500">{s}</div></div>
         ))}
       </div>
 
-      <Card title="Carrier snapshot · FMCSA vs ours" right={<span className="text-xs text-slate-400">{snap ? "QCMobile" : "Add FMCSA_WEBKEY"}</span>}>
+      <Card title="Carrier snapshot · FMCSA vs ours" right={<span className="text-xs text-slate-500">{snap ? "QCMobile" : "Add FMCSA_WEBKEY"}</span>}>
         <div className="overflow-x-auto"><table className="t"><thead><tr><th></th><th className="text-right">FMCSA</th><th className="text-right">DriverIQ</th><th className="text-right">National avg</th></tr></thead><tbody>
           <tr><td>Status</td><td className="text-right">{snap?.status ?? "–"}</td><td className="text-right">{snap?.legalName ?? CARRIERS[co].legalName}</td><td /></tr>
           <tr><td>Drivers</td><td className="num text-right">{snap?.drivers ?? "–"}</td><td className="num text-right">{drivers.length}</td><td /></tr>
@@ -179,7 +179,7 @@ export default async function Companies({ searchParams }: { searchParams: Promis
 
       <Card title={`Inspection & crash map · ${co}`} right={<div className="flex gap-1">{PERIODS.map(([k, l]) => <Chip key={k} href={q({ p: k })} active={period[0] === k}>{l}</Chip>)}</div>}>
         <div className="mb-4 grid grid-cols-3 gap-2 md:grid-cols-6">{mapTiles.map(([l, n, p, bad]) => (
-          <div key={l} className="rounded-xl bg-slate-50 p-3"><div className="num text-xl font-bold">{n}</div><div className="text-[11px] uppercase text-slate-500">{l}</div>{p === 0 ? <div className="text-[11px] text-slate-400">no prior data</div> : <div className={`num text-[11px] ${n === p ? "text-slate-400" : (n > p) === bad ? "text-[var(--act)]" : "text-[var(--good)]"}`}>{n >= p ? "▲" : "▼"} {Math.abs(pct(n, p))}% vs prior</div>}</div>
+          <div key={l} className="rounded-xl bg-slate-50 p-3"><div className="num text-xl font-bold">{n}</div><div className="text-xs uppercase text-slate-500">{l}</div>{p === 0 ? <div className="text-xs text-slate-500">no prior data</div> : <div className={`num text-xs ${n === p ? "text-slate-500" : (n > p) === bad ? "text-[var(--act)]" : "text-[var(--good)]"}`}>{n >= p ? "▲" : "▼"} {Math.abs(pct(n, p))}% vs prior</div>}</div>
         ))}</div>
         <div className="grid gap-4 lg:grid-cols-[3fr_2fr]">
           <div>
@@ -192,22 +192,22 @@ export default async function Companies({ searchParams }: { searchParams: Promis
             <ul className="max-h-[520px] space-y-2 overflow-y-auto">{recs.slice(0, 40).map((e) => { const vs = violByRef.get(e.externalRef) ?? []; const p = pts(vs); return (
               <li key={e.id}><Link href={e.type === "accident" ? `/accidents/${e.id}` : `/inspections/${encodeURIComponent(e.externalRef)}`} className="block rounded-xl border border-slate-100 p-3 hover:border-slate-300">
                 <div className="flex items-center gap-2 text-sm"><b className="num">{e.occurredAt.slice(0, 10)}</b><span>{e.state}</span><span className="text-slate-500">{e.type === "accident" ? "Crash" : `L${e.attributes.level ?? "?"}`}</span>
-                  {e.type !== "accident" && (vs.length ? <><span className="pill ml-auto bg-amber-50 text-[var(--watch)]">{p} pts</span><span className="pill bg-amber-50">{vs.length} viol</span>{vs.some((v) => v.attributes.oos) && <span className="pill bg-red-50 text-[var(--act)]">OOS</span>}</> : <span className="pill ml-auto bg-teal-50 text-teal-700">clean</span>)}
+                  {e.type !== "accident" && (vs.length ? <><span className="pill ml-auto bg-amber-50 text-[var(--watch-text)]">{p} pts</span><span className="pill bg-amber-50">{vs.length} viol</span>{vs.some((v) => v.attributes.oos) && <span className="pill bg-red-50 text-[var(--act)]">OOS</span>}</> : <span className="pill ml-auto bg-teal-50 text-teal-700">clean</span>)}
                   {e.type === "accident" && <span className="pill ml-auto bg-violet-50 text-violet-700">{e.attributes.fault ?? "pending"}</span>}</div>
                 <div className="text-xs text-slate-500">{name(e.driverId)} · {e.unitId?.slice(1) ?? "–"}</div>
-                {vs.length > 0 && <div className="mt-1 flex flex-wrap gap-1">{vs.map((v) => <span key={v.id} className="rounded bg-slate-100 px-1.5 font-mono text-[10px]">{v.code} · s{severity(v)}{v.attributes.oos ? " · OOS" : ""}</span>)}</div>}
+                {vs.length > 0 && <div className="mt-1 flex flex-wrap gap-1">{vs.map((v) => <span key={v.id} className="rounded bg-slate-100 px-1.5 font-mono text-xs">{v.code} · s{severity(v)}{v.attributes.oos ? " · OOS" : ""}</span>)}</div>}
               </Link></li>
             ); })}</ul>
           </div>
         </div>
-        <div className="mt-2 text-[11px] text-slate-400">CSA points = severity (+2 if OOS) × time weight. FMCSA records state and county, not an exact spot; each pin's popup says how it was placed.</div>
+        <div className="mt-2 text-xs text-slate-500">CSA points = severity (+2 if OOS) × time weight. FMCSA records state and county, not an exact spot; each pin's popup says how it was placed.</div>
       </Card>
 
       <div id="csa"><Card title={`CSA performance breakdown · ${co}`} right={<div className="flex gap-1">{months.slice(2).map((m) => <Chip key={m} href={q({ m })} active={bm === m}>{new Date(`${m}-15`).toLocaleString("en-US", { month: "short", year: "numeric" })}</Chip>)}</div>}>
         <div className="mb-4 grid grid-cols-2 gap-2 md:grid-cols-5">
           {[["Inspections", mi2(bm).length, mi2(bmPrev).length, false, ""], ["Violations", mv(bm).length, mv(bmPrev).length, true, ""], ["OOS violations", mv(bm).filter((e) => e.attributes.oos).length, mv(bmPrev).filter((e) => e.attributes.oos).length, true, ""],
             ["Inspections with OOS", oosInsp(bm), oosInsp(bmPrev), true, "%"], ["Distinct codes", new Set(mv(bm).map((e) => e.code)).size, new Set(mv(bmPrev).map((e) => e.code)).size, true, ""]].map(([l, n, p, bad, s]) => (
-            <div key={String(l)} className="rounded-xl bg-slate-50 p-3"><div className="num text-xl font-bold">{n}{s} <Delta now={Number(n)} prev={Number(p)} upIsBad={Boolean(bad)} /></div><div className="text-[11px] uppercase text-slate-500">{l}</div></div>
+            <div key={String(l)} className="rounded-xl bg-slate-50 p-3"><div className="num text-xl font-bold">{n}{s} <Delta now={Number(n)} prev={Number(p)} upIsBad={Boolean(bad)} /></div><div className="text-xs uppercase text-slate-500">{l}</div></div>
           ))}
         </div>
         <div className="grid gap-5 lg:grid-cols-[2fr_3fr]">
@@ -227,12 +227,12 @@ export default async function Companies({ searchParams }: { searchParams: Promis
             <ol className="space-y-2">{topCodes.map((x, i) => { const b = basicOf(x.c); const ch = x.score - (prevScore.get(x.c) ?? 0); return (
               <li key={x.c} className="flex items-center gap-3 rounded-xl border border-slate-100 p-2.5">
                 <span className="num flex h-7 w-7 items-center justify-center rounded-lg bg-[var(--navy)] text-xs font-bold text-white">{i + 1}</span>
-                <div className="min-w-0 flex-1"><div className="flex items-center gap-2"><Link href={`/codes?code=${encodeURIComponent(x.c)}`} className="font-mono text-sm font-semibold text-sky-700">{x.c}</Link><span className="rounded px-1.5 text-[10px] font-semibold text-white" style={{ background: BASIC_COLOR[b] }}>{b}</span></div>
+                <div className="min-w-0 flex-1"><div className="flex items-center gap-2"><Link href={`/codes?code=${encodeURIComponent(x.c)}`} className="font-mono text-sm font-semibold text-sky-700">{x.c}</Link><span className="rounded px-1.5 text-xs font-semibold text-white" style={{ background: BASIC_COLOR[b] }}>{b}</span></div>
                   <div className="truncate text-xs text-slate-500">{libEntry(x.c)?.description ?? ""}</div>
                   <div className="mt-1 h-1.5 rounded-full bg-slate-100"><div className="grow-x h-full rounded-full" style={{ width: `${(x.score / maxScore) * 100}%`, background: BASIC_COLOR[b] }} /></div></div>
-                <div className="text-right"><div className="num text-lg font-extrabold">{x.score}</div><div className="num text-[10px] text-slate-500">{x.n}× · sev {x.sev}</div><Delta now={ch} prev={0} /></div>
+                <div className="text-right"><div className="num text-lg font-extrabold">{x.score}</div><div className="num text-xs text-slate-500">{x.n}× · sev {x.sev}</div><Delta now={ch} prev={0} /></div>
               </li>
-            ); })}{!topCodes.length && <li className="text-sm text-slate-400">No violations</li>}</ol>
+            ); })}{!topCodes.length && <li className="text-sm text-slate-500">No violations</li>}</ol>
           </div>
         </div>
       </Card></div>
@@ -242,13 +242,13 @@ export default async function Companies({ searchParams }: { searchParams: Promis
           <div className="flex h-44 items-end gap-3">{months.map((m, k) => { const s = drivers.map((d) => d.monthly[6 + k]?.score).filter((x): x is number => x != null); const g = s.filter((x) => x >= rs.bands.good).length, w = s.filter((x) => x < rs.bands.good && x >= rs.bands.watch).length, a = s.length - g - w; return (
             <div key={m} className="flex flex-1 flex-col items-center gap-1"><span className="num text-xs font-bold">{scoreAt(k)}</span>
               <div className="grow-y flex h-32 w-full flex-col-reverse overflow-hidden rounded">{[[g, "good"], [w, "watch"], [a, "act"]].map(([n, b]) => <div key={b as string} style={{ flex: n as number, background: BAND_COLOR[b as "good"] }} />)}</div>
-              <span className="text-[10px] text-slate-400">{m.slice(5)}</span></div>
+              <span className="text-xs text-slate-500">{m.slice(5)}</span></div>
           ); })}</div>
         </Card>
-        <Card title="CSA BASICs · now" right={<span className="text-xs text-slate-400">{live ? "● Live" : "Sample"}</span>}><CsaPanel rows={csaRows} /></Card>
+        <Card title="CSA BASICs · now" right={<span className="text-xs text-slate-500">{live ? "● Live" : "Sample"}</span>}><CsaPanel rows={csaRows} /></Card>
       </div>
 
-      <Card title="Performance by month" right={<span className="text-xs text-slate-400"><b className="text-[var(--act)]">red</b> worse · <b className="text-[var(--good)]">green</b> better than the month before</span>}>
+      <Card title="Performance by month" right={<span className="text-xs text-slate-500"><b className="text-[var(--act)]">red</b> worse · <b className="text-[var(--good)]">green</b> better than the month before</span>}>
         <div className="overflow-x-auto"><table className="t"><thead><tr><th>Measure</th>{months.map((m) => <th key={m} className="text-center">{m.slice(5)}</th>)}<th className="text-right">Change</th></tr></thead><tbody>
           {perf.map(([l, f, upBad, suf = ""]) => { const vals = months.map((m, k) => f(m, k)); return (
             <tr key={l}><td className="font-medium">{l}</td>{vals.map((v, k) => { const p = vals[k - 1]; const cls = k === 0 || v === p ? "" : (v > p) === upBad ? "bg-red-100 text-red-800" : "bg-green-100 text-green-800"; return <td key={k} className="p-1"><div className={`num rounded-md px-2 py-1 text-center ${cls} ${k === 5 ? "ring-1 ring-slate-800" : ""}`}>{v}{suf}</div></td>; })}
@@ -258,15 +258,15 @@ export default async function Companies({ searchParams }: { searchParams: Promis
       </Card>
 
       <div className="grid gap-5 lg:grid-cols-2">
-        <Card title="Driving behavior by month · Samsara" right={<span className="text-xs text-slate-400">per 1,000 mi · darker = more</span>}>
-          <table className="w-full text-sm"><thead><tr><th className="text-left text-xs font-semibold text-slate-500">Behavior</th>{months.map((m) => <th key={m} className="text-xs font-normal text-slate-400">{m.slice(5)}</th>)}<th /></tr></thead><tbody>
+        <Card title="Driving behavior by month · Samsara" right={<span className="text-xs text-slate-500">per 1,000 mi · darker = more</span>}>
+          <table className="w-full text-sm"><thead><tr><th className="text-left text-xs font-semibold text-slate-500">Behavior</th>{months.map((m) => <th key={m} className="text-xs font-normal text-slate-500">{m.slice(5)}</th>)}<th /></tr></thead><tbody>
             {heat.map((h) => <tr key={h.l}><td className="py-1 pr-2">{h.l}</td>{h.v.map((v, i) => <td key={i} className="p-0.5"><div className="num rounded px-1 py-1 text-center text-xs" style={{ background: `rgba(99,102,241,${0.1 + (v / heatMax) * 0.8})`, color: v / heatMax > 0.5 ? "white" : "#312e81" }}>{v}</div></td>)}<td className="pl-2"><Delta now={h.v[5]} prev={h.v[4]} /></td></tr>)}
           </tbody></table>
         </Card>
         <Card title={`${co} drivers · biggest change this month`} right={<Link href={`/monthly?co=${co}`} className="text-xs font-semibold text-sky-700">All changes →</Link>}>
           <ul className="divide-y divide-slate-100">{changes.map(({ d, ch, why }) => (
             <li key={d.id}><Link href={`/drivers/${d.id}`} className="grid grid-cols-[1fr_90px_40px] items-center gap-2 py-2"><div className="min-w-0"><div className="truncate font-medium">{d.name}</div><div className="truncate text-xs text-slate-500">{why}</div></div><Spark values={d.monthly.slice(-6).map((x) => x.score)} w={90} h={26} /><b className={`num text-right ${ch < 0 ? "text-[var(--act)]" : "text-[var(--good)]"}`}>{ch > 0 ? "+" : ""}{ch}</b></Link></li>
-          ))}{!changes.length && <li className="py-2 text-sm text-slate-400">No changes</li>}</ul>
+          ))}{!changes.length && <li className="py-2 text-sm text-slate-500">No changes</li>}</ul>
         </Card>
       </div>
     </div>

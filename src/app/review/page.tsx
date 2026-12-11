@@ -4,6 +4,8 @@ import { codeInfo } from "@/data/seed";
 import { confirmDriverMatch, rejectRecord, setDisputeStatus, setLateCause } from "../actions";
 import { Card, Chip } from "@/components/ui";
 
+import { I } from "@/components/icons";
+
 export default async function Review({ searchParams }: { searchParams: Promise<{ tab?: string }> }) {
   const { tab = "match" } = await searchParams;
   const { model, state } = await loadPageContext();
@@ -21,7 +23,7 @@ export default async function Review({ searchParams }: { searchParams: Promise<{
   return (
     <div className="fade mx-auto max-w-6xl space-y-5">
       <h1 className="text-2xl font-bold">Review queue</h1>
-      <div className="flex items-center gap-2 rounded-xl bg-sky-50 px-4 py-2 text-sm text-sky-800">🔒 Nothing here counts until a person decides</div>
+      <div className="flex items-center gap-2 rounded-xl bg-sky-50 px-4 py-2 text-sm text-sky-800"><I name="lock" size={14} className="mr-1 inline" />Nothing here counts until a person decides</div>
       <div className="flex gap-2 overflow-x-auto">{tabs.map(([t, l, n]) => <Chip key={t} href={`/review?tab=${t}`} active={tab === t}>{l} <span className="num opacity-70">{n}</span></Chip>)}</div>
       <Card>
         <div className="overflow-x-auto"><table className="t"><tbody>
@@ -30,7 +32,7 @@ export default async function Review({ searchParams }: { searchParams: Promise<{
             return (
               <tr key={e.id}>
                 <td className="num">{e.occurredAt.slice(0, 10)}</td><td><Link href={`/proof/${e.id}`} className="font-semibold text-sky-700">{e.externalRef}</Link><div className="text-xs text-slate-500">{codeInfo(e.code)?.label} · {e.state} · truck {e.unitId?.slice(1)}</div></td>
-                <td><span className={`pill ${(e.matchConfidence ?? 0) >= 0.7 ? "bg-amber-50 text-[var(--watch)]" : "bg-slate-100 text-slate-500"}`}>{(e.matchConfidence ?? 0).toFixed(2)}</span></td>
+                <td><span className={`pill ${(e.matchConfidence ?? 0) >= 0.7 ? "bg-amber-50 text-[var(--watch-text)]" : "bg-slate-100 text-slate-500"}`}>{(e.matchConfidence ?? 0).toFixed(2)}</span></td>
                 <td><div className="flex flex-wrap gap-2">{candidates.map((c) => <Btn key={c.id} action={confirmDriverMatch.bind(null, { eventId: e.id, driverId: c.id })} label={`Confirm ${c.name}`} />)}<Btn action={rejectRecord.bind(null, { eventId: e.id })} label="Not ours" ghost /></div></td>
               </tr>
             );

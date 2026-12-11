@@ -1,6 +1,7 @@
 import Link from "next/link";
 import type { Band } from "@/domain/types";
 import type { ReactNode } from "react";
+import { I, type IconName } from "./icons";
 
 export const BAND_COLOR: Record<Band, string> = { good: "var(--good)", watch: "var(--watch)", act: "var(--act)" };
 export const BAND_LABEL: Record<Band, string> = { good: "Good", watch: "Watch", act: "Act" };
@@ -9,7 +10,7 @@ export const bandFor = (score: number | null, good = 85, watch = 70): Band | nul
 export function Card({ title, right, children, className = "" }: { title?: ReactNode; right?: ReactNode; children: ReactNode; className?: string }) {
   return (
     <section className={`card p-4 sm:p-5 ${className}`}>
-      {(title || right) && <header className="mb-3 flex items-center justify-between gap-2"><h2 className="text-sm font-semibold text-slate-700">{title}</h2>{right}</header>}
+      {(title || right) && <header className="mb-3 flex flex-wrap items-center justify-between gap-2"><h2 className="text-sm font-semibold text-slate-700">{title}</h2>{right && <div className="flex min-w-0 max-w-full overflow-x-auto">{right}</div>}</header>}
       {children}
     </section>
   );
@@ -36,7 +37,7 @@ export function MiniBar({ value, max = 100, color, className = "" }: { value: nu
 
 /** ▲/▼ shows the real direction; `upIsBad` colours increases red (e.g. risky behaviour counts). */
 export function Trend({ delta, upIsBad = false }: { delta: number; upIsBad?: boolean }) {
-  if (!delta) return <span className="text-xs text-slate-400">–</span>;
+  if (!delta) return <span className="text-xs text-slate-500">–</span>;
   const good = upIsBad ? delta < 0 : delta > 0;
   return <span className={`num text-xs font-semibold ${good ? "text-[var(--good)]" : "text-[var(--act)]"}`}>{delta > 0 ? "▲" : "▼"}{Math.abs(delta)}</span>;
 }
@@ -81,11 +82,11 @@ export function Chip({ href, active, children }: { href: string; active?: boolea
   return <Link href={href} scroll={false} className={`chip ${active ? "chip-on" : ""}`}>{children}</Link>;
 }
 
-export function Tile({ icon, label, value, sub, href }: { icon: ReactNode; label: string; value: ReactNode; sub?: ReactNode; href?: string }) {
+export function Tile({ icon, label, value, sub, href }: { icon: IconName; label: string; value: ReactNode; sub?: ReactNode; href?: string }) {
   const body = (
     <div className="flex h-full items-center gap-3 rounded-xl border border-slate-100 bg-slate-50/60 p-3 transition hover:border-slate-300">
-      <span className="text-xl" aria-hidden>{icon}</span>
-      <div className="min-w-0"><div className="num text-xl font-bold leading-tight">{value}</div><div className="truncate text-xs text-slate-500">{label}{sub && <> · {sub}</>}</div></div>
+      <I name={icon} size={20} className="text-slate-500" />
+      <div className="min-w-0 flex-1"><div className="num text-xl font-bold leading-tight">{value}</div><div className="truncate text-xs text-slate-500">{label}{sub && <> · {sub}</>}</div></div>
     </div>
   );
   return href ? <Link href={href}>{body}</Link> : body;

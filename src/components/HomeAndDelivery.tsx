@@ -15,8 +15,8 @@ export function HomeTime({ model, company }: { model: Model; company?: CompanyId
   const tiles: [string, string | number, boolean?][] = [["At home now", h.atHome], ["Avg days out", h.avgOut], ["Avg home days", h.avgHome], ["Home trips / driver", h.tripsPerDriver], ["Out 28+ days", h.out28, h.out28 > 0], ["Not home 60+", h.notHome60, h.notHome60 > 0]];
   const reqTotal = Math.max(1, h.requests.on_time + h.requests.moved_later + h.requests.open);
   return (
-    <Card title="Home time · 90 days" right={<span className="text-xs text-slate-400">DataTruck</span>}>
-      <div className="grid grid-cols-3 gap-2 md:grid-cols-6">{tiles.map(([l, v, red]) => <div key={l} className="rounded-xl bg-slate-50 p-3"><div className={`num text-xl font-bold ${red ? "text-[var(--act)]" : ""}`}>{v}</div><div className="text-[11px] text-slate-500">{l}</div></div>)}</div>
+    <Card title="Home time · 90 days" right={<span className="text-xs text-slate-500">DataTruck</span>}>
+      <div className="grid grid-cols-3 gap-2 md:grid-cols-6">{tiles.map(([l, v, red]) => <div key={l} className="rounded-xl bg-slate-50 p-3"><div className={`num text-xl font-bold ${red ? "text-[var(--act)]" : ""}`}>{v}</div><div className="text-xs text-slate-500">{l}</div></div>)}</div>
       <div className="mt-4 grid gap-5 md:grid-cols-2 xl:grid-cols-4">
         <div><div className="mb-1 text-xs font-semibold text-slate-500">Home trips per driver</div><StackBars labels={["0", "1", "2", "3", "4+"]} series={[{ name: "Drivers", color: "var(--navy)", values: h.tripHist }]} height={64} /></div>
         <div><div className="mb-1 text-xs font-semibold text-slate-500">Days home per visit</div><StackBars labels={["<2", "2–3", "3–4", "4+"]} series={[{ name: "Drivers", color: "#0ea5e9", values: h.homeHist }]} height={64} /></div>
@@ -25,7 +25,7 @@ export function HomeTime({ model, company }: { model: Model; company?: CompanyId
           <div className="flex h-4 overflow-hidden rounded-full">{[["on_time", "var(--good)"], ["moved_later", "var(--watch)"], ["open", "#cbd5e1"]].map(([k, c]) => <div key={k} style={{ width: `${(100 * h.requests[k as "open"]) / reqTotal}%`, background: c }} />)}</div>
           <div className="mt-1 flex gap-3 text-xs"><span><b className="num">{h.requests.on_time}</b> on time</span><span><b className="num">{h.requests.moved_later}</b> moved later</span><span><b className="num">{h.requests.open}</b> open</span></div>
           <div className="mt-3 text-xs font-semibold text-slate-500">Drivers to watch</div>
-          <ul className="text-sm">{h.watch.map((p) => <li key={p.id}><Link href={`/drivers/${p.id}?tab=home`} className="flex justify-between"><span className="truncate">{name(p.id)}</span><b className="num text-[var(--watch)]">{p.daysOutNow ? `${p.daysOutNow}d out` : `${p.sinceHome}d since home`}</b></Link></li>)}</ul>
+          <ul className="text-sm">{h.watch.map((p) => <li key={p.id}><Link href={`/drivers/${p.id}?tab=home`} className="flex justify-between"><span className="truncate">{name(p.id)}</span><b className="num text-[var(--watch-text)]">{p.daysOutNow ? `${p.daysOutNow}d out` : `${p.sinceHome}d since home`}</b></Link></li>)}</ul>
         </div>
       </div>
     </Card>
@@ -43,8 +43,8 @@ export function DeliveryStats({ model, company, allowed }: { model: Model; compa
   const receivers = Object.entries(ev.filter((e) => e.attributes.receiver).reduce<Record<string, number>>((a, e) => { a[e.attributes.receiver!] = (a[e.attributes.receiver!] ?? 0) + 1; return a; }, {})).sort((a, b) => b[1] - a[1]).slice(0, 5);
   const minOT = Math.min(...onTimeWeek, 95) - 1;
   return (
-    <Card title="Delivery statistics · 12 weeks" right={<span className="text-xs text-slate-400">DataTruck</span>}>
-      <div className="grid grid-cols-3 gap-2"><div className="rounded-xl bg-slate-50 p-3"><div className="num text-xl font-bold">{ev.length}</div><div className="text-[11px] text-slate-500">Late loads</div></div><div className="rounded-xl bg-slate-50 p-3"><div className="num text-xl font-bold text-[var(--act)]">{driverLate.length}</div><div className="text-[11px] text-slate-500">Driver-caused</div></div><div className="rounded-xl bg-slate-50 p-3"><div className="num text-xl font-bold">{Math.floor(avgLate / 60)}h {avgLate % 60}m</div><div className="text-[11px] text-slate-500">Average late</div></div></div>
+    <Card title="Delivery statistics · 12 weeks" right={<span className="text-xs text-slate-500">DataTruck</span>}>
+      <div className="grid grid-cols-3 gap-2"><div className="rounded-xl bg-slate-50 p-3"><div className="num text-xl font-bold">{ev.length}</div><div className="text-xs text-slate-500">Late loads</div></div><div className="rounded-xl bg-slate-50 p-3"><div className="num text-xl font-bold text-[var(--act)]">{driverLate.length}</div><div className="text-xs text-slate-500">Driver-caused</div></div><div className="rounded-xl bg-slate-50 p-3"><div className="num text-xl font-bold">{Math.floor(avgLate / 60)}h {avgLate % 60}m</div><div className="text-xs text-slate-500">Average late</div></div></div>
       <div className="mt-4 text-xs font-semibold text-slate-500">On-time % by week · target 95</div>
       <div className="relative mt-1 flex h-20 items-end gap-1">
         <span className="absolute inset-x-0 border-t border-dashed border-black" style={{ bottom: `${((95 - minOT) / (100 - minOT)) * 100}%` }} />

@@ -5,6 +5,8 @@ import { monthKeys, monthOf, within } from "@/data/stats";
 import { createCoachingSheet } from "../actions";
 import { Card, Chip, Trend } from "@/components/ui";
 
+import { IT } from "@/components/icons";
+
 const CATS = ["Unsafe Driving", "Hours of Service", "Driver Fitness", "Drugs/Alcohol", "Vehicle Maintenance"] as const;
 
 export default async function Codes({ searchParams }: { searchParams: Promise<{ q?: string; cat?: string; code?: string }> }) {
@@ -35,16 +37,16 @@ export default async function Codes({ searchParams }: { searchParams: Promise<{ 
               <tr key={c.code} className={code === c.code ? "bg-sky-50" : ""}>
                 <td><Link href={href({ code: c.code })} className="font-mono font-semibold text-sky-700">{c.code}</Link></td>
                 <td className="max-w-64 truncate" title={c.description}>{c.description}</td><td className="text-xs">{c.basic}</td>
-                <td><span className={`pill ${c.severity >= 7 ? "bg-red-50 text-[var(--act)]" : c.severity >= 4 ? "bg-amber-50 text-[var(--watch)]" : "bg-slate-100 text-slate-600"}`}>{c.severity}</span></td>
-                <td>{c.oos ? "Yes" : "–"}</td><td className="text-xs">{c.on === "truck" ? "🚚 Truck" : "👤 Driver"}</td>
+                <td><span className={`pill ${c.severity >= 7 ? "bg-red-50 text-[var(--act)]" : c.severity >= 4 ? "bg-amber-50 text-[var(--watch-text)]" : "bg-slate-100 text-slate-600"}`}>{c.severity}</span></td>
+                <td>{c.oos ? "Yes" : "–"}</td><td className="text-xs">{c.on === "truck" ? <IT name="truck">Truck</IT> : <IT name="driver">Driver</IT>}</td>
                 <td className="num text-right font-bold">{n}</td><td><Trend delta={now - before} upIsBad /></td>
               </tr>
             ); })}
           </tbody></table></div>
-          <div className="mt-2 text-xs text-slate-400">Library v{LIB.version} · {LIB.codes.length} codes{LIB.codes.length < 100 ? " · load FMCSA Appendix A in Settings" : ""}</div>
+          <div className="mt-2 text-xs text-slate-500">Library v{LIB.version} · {LIB.codes.length} codes{LIB.codes.length < 100 ? " · load FMCSA Appendix A in Settings" : ""}</div>
         </Card>
         {sel ? (
-          <Card title={<span className="font-mono">{sel.code}</span>} right={<span className={`pill ${sel.severity >= 7 ? "bg-red-50 text-[var(--act)]" : "bg-amber-50 text-[var(--watch)]"}`}>Severity {sel.severity}{sel.oos ? " · OOS" : ""}</span>}>
+          <Card title={<span className="font-mono">{sel.code}</span>} right={<span className={`pill ${sel.severity >= 7 ? "bg-red-50 text-[var(--act)]" : "bg-amber-50 text-[var(--watch-text)]"}`}>Severity {sel.severity}{sel.oos ? " · OOS" : ""}</span>}>
             <div className="space-y-4">
               <div className="text-sm font-medium">{sel.meaning}</div>
               <div className="flex flex-wrap gap-2 text-xs"><span className="pill bg-slate-100">{sel.basic}</span><span className="pill bg-slate-100">{sel.on === "truck" ? "Truck fault" : "Driver"}</span><span className="pill bg-slate-100 num">{selEv.length} in 12 mo</span></div>
@@ -56,7 +58,7 @@ export default async function Codes({ searchParams }: { searchParams: Promise<{ 
               <div className="rounded-xl border border-slate-200 p-3 text-sm">
                 <div className="mb-1 font-semibold">Coaching sheet · {sel.code}</div>
                 <ol className="list-decimal pl-5 text-slate-700">{sel.tips.map((t) => <li key={t}>{t}</li>)}</ol>
-                <div className="mt-3 grid grid-cols-2 gap-4 text-xs text-slate-400"><div className="border-t pt-1">Driver signature</div><div className="border-t pt-1">Manager signature</div></div>
+                <div className="mt-3 grid grid-cols-2 gap-4 text-xs text-slate-500"><div className="border-t pt-1">Driver signature</div><div className="border-t pt-1">Manager signature</div></div>
               </div>
               <div className="flex gap-2">
                 {canCoach && <form action={createCoachingSheet.bind(null, { code: sel.code, driverId: null })}><button className="btn">Create coaching sheet</button></form>}
@@ -64,7 +66,7 @@ export default async function Codes({ searchParams }: { searchParams: Promise<{ 
               </div>
             </div>
           </Card>
-        ) : <Card><div className="py-10 text-center text-sm text-slate-400">Pick a code</div></Card>}
+        ) : <Card><div className="py-10 text-center text-sm text-slate-500">Pick a code</div></Card>}
       </div>
     </div>
   );

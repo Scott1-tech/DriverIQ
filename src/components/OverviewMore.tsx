@@ -42,7 +42,7 @@ export function OverviewMore({ model, company, allowed }: { model: Model; compan
   const moved = (from: string, to: string) => changes.filter((x) => x.from === from && x.to === to);
 
   const Num = ({ v, l, sub, href, red }: { v: string | number; l: string; sub?: string; href?: string; red?: boolean }) => {
-    const body = <div className="card h-full p-4"><div className={`num text-2xl font-extrabold ${red ? "text-[var(--act)]" : ""}`}>{v}</div><div className="text-xs font-medium text-slate-600">{l}</div>{sub && <div className="text-[11px] text-slate-400">{sub}</div>}</div>;
+    const body = <div className="card h-full p-4"><div className={`num text-2xl font-extrabold ${red ? "text-[var(--act)]" : ""}`}>{v}</div><div className="text-xs font-medium text-slate-600">{l}</div>{sub && <div className="text-xs text-slate-500">{sub}</div>}</div>;
     return href ? <Link href={href}>{body}</Link> : body;
   };
 
@@ -53,7 +53,7 @@ export function OverviewMore({ model, company, allowed }: { model: Model; compan
         <Num v={`${oosRate}%`} l="Driver OOS rate" sub="per inspection" red={oosRate > 5} />
         <Num v={prev.length} l="Claims · preventable" sub={`${$k(cost(prev))} · our fault`} red={prev.length > 0} href="/review?tab=fault" />
         <Num v={np.length} l="Claims · not preventable" sub={`${np.filter((e) => e.attributes.what === "other_hit_us").length} hit us · ${$k(cost(np))}`} />
-        <Num v={lateDriver.length} l="Late · driver caused" sub="30 days" red={lateDriver.length > 0} />
+        <Num v={`${onTime}%`} l="On-time · 30 days" sub={`${lateDriver.length} late by driver · target 95%`} red={onTime < 95} />
       </div>
 
       <div className="grid gap-5 lg:grid-cols-3">
@@ -84,11 +84,12 @@ export function OverviewMore({ model, company, allowed }: { model: Model; compan
         </tbody></table></div>
       </Card>
 
-      <Card title="Company scorecard · 12 mo" right={<span className="text-xs text-slate-400">red = worst of five</span>}>
+      <Card title="Company scorecard · 12 mo" right={<span className="text-xs text-slate-600"><span className="font-extrabold underline decoration-2 decoration-[var(--act)] underline-offset-4">underlined</span> = worst of five</span>}>
         <div className="overflow-x-auto"><table className="t"><thead><tr><th>Company</th><th className="text-right">Drivers</th><th className="text-right">Avg score</th><th className="text-right">Viol. / 100 insp.</th><th className="text-right">Prev. / 1M mi</th><th className="text-right">Driver OOS</th><th className="text-right">Days out</th><th>CSA</th></tr></thead><tbody>
-          {[...cards.map((x) => ({ c: x.c as string, s: x.s, link: `/?co=${x.c}` })), { c: "Fleet", s: fleet, link: "/" }].map(({ c, s, link }) => { const red = (k: Parameters<typeof worst>[0]) => c !== "Fleet" && cards.length > 1 && (s[k] ?? 0) === worst(k) ? "font-bold text-[var(--act)]" : ""; return (
+          {[...cards.map((x) => ({ c: x.c as string, s: x.s, link: `/?co=${x.c}` })), { c: "Fleet", s: fleet, link: "/" }].map(({ c, s, link }) => { const isWorst = (k: Parameters<typeof worst>[0]) => c !== "Fleet" && cards.length > 1 && (s[k] ?? 0) === worst(k);
+            const red = (k: Parameters<typeof worst>[0]) => (isWorst(k) ? "font-extrabold underline decoration-2 decoration-[var(--act)] underline-offset-4" : ""); return (
             <tr key={c} className={c === "Fleet" ? "bg-slate-50 font-semibold" : ""}><td><Link href={link}>{c}</Link></td><td className="num text-right">{s.drivers}</td><td className={`num text-right ${red("avg")}`}>{s.avg ?? "–"}</td><td className={`num text-right ${red("viol100")}`}>{s.viol100}</td><td className={`num text-right ${red("prevPerM")}`}>{s.prevPerM}</td><td className={`num text-right ${red("oos")}`}>{s.oos}</td><td className={`num text-right ${red("daysOut")}`}>{s.daysOut}</td>
-              <td><span className={`pill ${s.csaStatus === "Over line" ? "bg-orange-50 text-[var(--csa)]" : s.csaStatus === "Near line" ? "bg-amber-50 text-[var(--watch)]" : s.csaStatus === "OK" ? "bg-green-50 text-[var(--good)]" : "bg-slate-100 text-slate-500"}`}>{s.csaStatus}</span></td></tr>
+              <td><span className={`pill ${s.csaStatus === "Over line" ? "bg-orange-50 text-[var(--csa)]" : s.csaStatus === "Near line" ? "bg-amber-50 text-[var(--watch-text)]" : s.csaStatus === "OK" ? "bg-green-50 text-[var(--good)]" : "bg-slate-100 text-slate-500"}`}>{s.csaStatus}</span></td></tr>
           ); })}
         </tbody></table></div>
       </Card>

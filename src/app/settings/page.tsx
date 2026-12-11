@@ -9,6 +9,8 @@ import { WeightsTotal, PatternPreview } from "./Preview";
 import { CATEGORY_LABEL, COMPANIES } from "@/domain/types";
 import { ROLE_LABEL } from "@/data/state";
 
+import { I } from "@/components/icons";
+
 const PROTECTIONS = ["No proof, no points", "Fault decides points", "Late loads need cause", "Disputes freeze points", "Truck faults → truck", "Mileage-normalised", "30 days / 10 loads", "Score never terminates", "Every point explained", "Versioned rules"];
 
 export default async function Settings() {
@@ -28,7 +30,7 @@ export default async function Settings() {
       <div className="flex items-center justify-between"><h1 className="text-2xl font-bold">Settings</h1><span className="pill bg-slate-100">Rules v{rs.version}</span></div>
 
       {admin && (
-        <Card title="Companies · DOT and MC" right={<span className={`pill ${verified === companies.length ? "bg-green-50 text-[var(--good)]" : "bg-amber-50 text-[var(--watch)]"}`}>{verified} of {companies.length} verified</span>}>
+        <Card title="Companies · DOT and MC" right={<span className={`pill ${verified === companies.length ? "bg-green-50 text-[var(--good)]" : "bg-amber-50 text-[var(--watch-text)]"}`}>{verified} of {companies.length} verified</span>}>
           <div id="companies" className="overflow-x-auto"><table className="t"><thead><tr><th>Code</th><th>Legal name (FMCSA)</th><th>USDOT</th><th>MC</th><th>Status</th><th></th></tr></thead><tbody>
             {companies.map((c) => (
               <tr key={c.id}>
@@ -65,7 +67,7 @@ export default async function Settings() {
         </form>
       </Card>)}
 
-      {!admin ? <div className="card p-10 text-center text-slate-500">🔒 Admin only</div> : (
+      {!admin ? <div className="card p-10 text-center text-slate-500"><I name="lock" size={14} className="mr-1 inline" />Admin only</div> : (
         <form action={saveSettings} className="space-y-5">
           <div className="grid gap-5 lg:grid-cols-2">
             <Card title="Category weights"><WeightsTotal initial={rs.weights} /></Card>
@@ -81,7 +83,7 @@ export default async function Settings() {
             <div className="overflow-x-auto"><table className="t"><thead><tr><th>Event</th><th>Category</th><th>Points</th><th>Expires (mo)</th></tr></thead><tbody>
               {Object.values(rs.rules).map((r) => (
                 <tr key={r.id}><td>{r.label}</td><td>{CATEGORY_LABEL[r.category]}</td>
-                  <td><input name={`p_${r.id}`} type="number" defaultValue={r.points} className="input num w-24" />{r.id === "csa_violation" && <span className="ml-2 text-xs text-slate-400">× severity × time</span>}</td>
+                  <td><input name={`p_${r.id}`} type="number" defaultValue={r.points} className="input num w-24" />{r.id === "csa_violation" && <span className="ml-2 text-xs text-slate-500">× severity × time</span>}</td>
                   <td><input name={`x_${r.id}`} type="number" defaultValue={r.expiresMonths} className="input num w-24" /></td></tr>
               ))}
             </tbody></table></div>
@@ -133,8 +135,8 @@ export default async function Settings() {
         </Card>
         <Card title="Change history" right={<form action={resetDemo}><button className="text-xs text-slate-500 underline">Reset demo</button></form>}>
           <ul className="max-h-64 divide-y divide-slate-100 overflow-y-auto text-sm">
-            {state.history.map((h, i) => <li key={i} className="flex gap-3 py-2"><span className="num text-xs text-slate-500">{h.at.slice(0, 16).replace("T", " ")}</span><span className="flex-1">{h.what}</span><span className="text-xs text-slate-400">{h.by} · v{h.version}</span></li>)}
-            {!state.history.length && <li className="py-2 text-slate-400">No changes</li>}
+            {state.history.map((h, i) => <li key={i} className="flex gap-3 py-2"><span className="num text-xs text-slate-500">{h.at.slice(0, 16).replace("T", " ")}</span><span className="flex-1">{h.what}</span><span className="text-xs text-slate-500">{h.by} · v{h.version}</span></li>)}
+            {!state.history.length && <li className="py-2 text-slate-500">No changes</li>}
           </ul>
         </Card>
       </div>

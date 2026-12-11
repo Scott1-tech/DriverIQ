@@ -33,15 +33,15 @@ export default async function Drivers({ searchParams }: { searchParams: Promise<
         <tbody>
           {list.map((d, i) => { const f = facts.get(d.id)!; return (
             <tr key={d.id}>
-              <td className="num text-slate-400">{i + 1}</td>
+              <td className="num text-slate-500">{i + 1}</td>
               <td><Link href={`/drivers/${d.id}`} className="flex items-center gap-3"><Avatar initials={d.initials} size={30} /><div><div className="font-medium">{d.name}</div><div className="text-xs text-slate-500">{d.companyId} · {d.unitId.slice(1)}</div></div></Link></td>
               <td><div className="flex items-center gap-2"><ScoreBadge score={d.score} /><div className="w-16">{d.score != null && <MiniBar value={d.score} />}</div><Trend delta={d.trend} /></div></td>
-              <td><div className="flex max-w-56 flex-wrap gap-1">{f.types.filter((t) => t !== "clean").slice(0, 3).map((t) => <Link key={t} href={q({ type: t })} className="pill bg-slate-100 text-[11px] text-slate-600">{TYPE_LABEL[t]}</Link>)}{f.types.includes("clean") && <span className="pill bg-green-50 text-[11px] text-[var(--good)]">Clean</span>}</div></td>
+              <td><div className="flex max-w-56 flex-wrap gap-1">{f.types.filter((t) => t !== "clean").slice(0, 3).map((t) => <Link key={t} href={q({ type: t })} className="pill bg-slate-100 text-xs text-slate-600">{TYPE_LABEL[t]}</Link>)}{f.types.includes("clean") && <span className="pill bg-green-50 text-xs text-[var(--good)]">Clean</span>}</div></td>
               <td className="num text-right">{f.violations12}</td>
               <td className="num text-right">{f.severe12 ? <b className="text-[var(--act)]">{f.severe12}</b> : 0} · {f.oos12 ? <b className="text-[var(--act)]">{f.oos12}</b> : 0}</td>
               <td className="num text-right">{f.preventable12 ? <b className="text-[var(--act)]">{f.preventable12}</b> : 0} / {f.nonPreventable12}</td>
               <td className={`num text-right ${f.onTimePct != null && f.onTimePct < 90 ? "font-bold text-[var(--act)]" : ""}`}>{f.onTimePct ?? "–"}%</td>
-              <td className={`num text-right ${f.daysOut >= 28 ? "font-bold text-[var(--watch)]" : ""}`}>{f.daysOut}</td>
+              <td className={`num text-right ${f.daysOut >= 28 ? "font-bold text-[var(--watch-text)]" : ""}`}>{f.daysOut}</td>
             </tr>
           ); })}
         </tbody>
@@ -59,9 +59,9 @@ export default async function Drivers({ searchParams }: { searchParams: Promise<
       </div>
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
         {TYPES.map((t) => { const n = base.filter((d) => facts.get(d.id)?.types.includes(t)).length; return (
-          <Link key={t} href={q({ type: type === t ? undefined : t })} className={`rounded-xl border bg-white p-3 ${type === t ? "border-[var(--navy)] ring-1 ring-[var(--navy)]" : "border-slate-100"}`}>
-            <div className="flex items-baseline justify-between"><b className="num text-xl">{n}</b><span className="num text-xs text-slate-400">{base.length ? Math.round((100 * n) / base.length) : 0}%</span></div>
-            <div className="text-sm font-medium">{TYPE_LABEL[t]}</div><div className="text-[11px] text-slate-400">{TYPE_RULE[t](model.rs.typeRules ?? DEFAULT_TYPE_RULES)}</div>
+          <Link key={t} href={q({ type: type === t ? undefined : t })} className={`rounded-xl border bg-white p-3 ${type === t ? "border-[var(--navy)] ring-1 ring-[var(--navy)]" : "border-slate-100"} ${n === 0 ? "opacity-50" : ""}`}>
+            <div className="flex items-baseline justify-between"><b className="num text-xl">{n}</b><span className="num text-xs text-slate-500">{base.length ? Math.round((100 * n) / base.length) : 0}%</span></div>
+            <div className="text-sm font-medium">{TYPE_LABEL[t]}</div><div className="text-xs text-slate-500">{TYPE_RULE[t](model.rs.typeRules ?? DEFAULT_TYPE_RULES)}</div>
           </Link>
         ); })}
       </div>

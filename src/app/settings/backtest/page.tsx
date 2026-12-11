@@ -4,12 +4,14 @@ import { backtest } from "@/domain/backtest";
 import { Card } from "@/components/ui";
 import { SEED } from "@/data/seed";
 
+import { I } from "@/components/icons";
+
 const LABEL: Record<string, string> = { state_hot_spot: "State hot spot", truck_repeat: "Truck repeat", driver_repeat: "Driver repeat", fleet_trend: "Fleet code trend", behavior_spike: "Behavior spike", score_drop: "Score drop", csa_line: "CSA alert line" };
 
 export default async function Backtest({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
   const sp = await searchParams;
   const { model, state } = await loadPageContext();
-  if (state.role !== "admin") return <div className="card p-10 text-center text-slate-500">🔒 Admin only</div>;
+  if (state.role !== "admin") return <div className="card p-10 text-center text-slate-500"><I name="lock" size={14} className="mr-1 inline" />Admin only</div>;
   const rs = model.rs;
   const n = (k: string, d: number) => (sp[k] && Number.isFinite(Number(sp[k])) ? Math.max(1, Number(sp[k])) : d);
   const proposed = structuredClone(rs);

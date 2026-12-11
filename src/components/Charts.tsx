@@ -4,6 +4,7 @@ export function StackBars({ labels, series, height = 96 }: { labels: string[]; s
   const max = Math.max(1, ...totals);
   return (
     <div>
+      {labels.length <= 14 && <div className="flex gap-1 text-[12px]">{labels.map((l, i) => <span key={l} className="num flex-1 text-center font-semibold text-slate-600">{Number.isInteger(totals[i]) ? totals[i] : totals[i].toFixed(1)}</span>)}</div>}
       <div className="flex items-end gap-1" style={{ height }}>
         {labels.map((l, i) => (
           <div key={l} className="grow-y flex flex-1 flex-col-reverse overflow-hidden rounded-t" style={{ height: `${(totals[i] / max) * 100}%`, minHeight: 2 }} title={`${l}: ${series.map((s) => `${s.name} ${s.values[i]}`).join(" · ")}`}>
@@ -11,7 +12,7 @@ export function StackBars({ labels, series, height = 96 }: { labels: string[]; s
           </div>
         ))}
       </div>
-      <div className="mt-1 flex gap-1 text-[10px] text-slate-400">{labels.map((l) => <span key={l} className="flex-1 truncate text-center">{l}</span>)}</div>
+      <div className="mt-1 flex gap-1 text-xs text-slate-500">{labels.map((l) => <span key={l} className="flex-1 truncate text-center">{l}</span>)}</div>
       <div className="mt-1 flex flex-wrap gap-3 text-xs text-slate-500">{series.map((s) => <span key={s.name} className="flex items-center gap-1"><i className="h-2.5 w-2.5 rounded-sm" style={{ background: s.color }} />{s.name}</span>)}</div>
     </div>
   );

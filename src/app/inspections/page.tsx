@@ -18,8 +18,8 @@ export default async function InspectionLookup({ searchParams }: { searchParams:
       {q && <Card title={`${hits.length} inspections`}>
         <ul className="divide-y divide-slate-100">{hits.map((e) => (
           <li key={e.id}><Link href={`/inspections/${encodeURIComponent(e.externalRef)}`} className="flex items-center gap-3 py-2 text-sm"><b className="font-mono">{e.externalRef}</b><span className="num text-slate-500">{e.occurredAt.slice(0, 10)}</span><span>{e.state}</span><span className="text-slate-500">L{e.attributes.level ?? "?"}</span>
-            <span className="ml-auto">{e.attributes.violationCount ? <span className="pill bg-amber-50 text-[var(--watch)]">{e.attributes.violationCount} viol</span> : <span className="pill bg-teal-50 text-teal-700">clean</span>}</span></Link></li>
-        ))}{!hits.length && <li className="py-3 text-sm text-slate-400">No match</li>}</ul>
+            <span className="ml-auto">{e.attributes.violationCount ? <span className="pill bg-amber-50 text-[var(--watch-text)]">{e.attributes.violationCount} viol</span> : <span className="pill bg-teal-50 text-teal-700">clean</span>}</span></Link></li>
+        ))}{!hits.length && <li className="py-3 text-sm text-slate-500">No match</li>}</ul>
       </Card>}
     </div>
   );

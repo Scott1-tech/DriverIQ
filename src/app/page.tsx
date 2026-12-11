@@ -9,6 +9,8 @@ import { CSA_THRESHOLDS } from "@/data/seed";
 import type { CompanyId } from "@/domain/types";
 import { liveCsa } from "@/data/live";
 import { OverviewMore } from "@/components/OverviewMore";
+import { TodayStrip, SectionTitle } from "@/components/TodayStrip";
+import { I } from "@/components/icons";
 import { DeliveryStats } from "@/components/HomeAndDelivery";
 import { CARRIERS } from "@/domain/companies";
 
@@ -62,6 +64,8 @@ export default async function Overview({ searchParams }: { searchParams: SP }) {
         <CompanySwitch current={company} allowed={allowed} />
       </div>
 
+      <TodayStrip model={model} company={company} />
+
       <div className="grid gap-5 md:grid-cols-3">
         <Card title="Fleet score">
           <div className="flex items-center gap-4">
@@ -82,22 +86,25 @@ export default async function Overview({ searchParams }: { searchParams: SP }) {
             ))}
           </div>
         </Card>
-        <Card title="Open alerts" right={<Link href="/alerts" className="text-xs font-semibold text-sky-700">All →</Link>}>
+        <Card title={<>Open alerts · <span className="text-[var(--act)]">{alerts.filter((a) => a.urgency === "act_now").length} act now</span> · <span className="text-[var(--watch-text)]">{alerts.filter((a) => a.urgency === "this_week").length} this week</span></>} right={<Link href="/alerts" className="text-xs font-semibold text-sky-700">All →</Link>}>
           <div className="grid grid-cols-2 gap-2">
-            {[["driver", "👤", "Drivers"], ["truck", "🚚", "Trucks"], ["state", "📍", "States"], ["license", "🪪", "Licenses"]].map(([k, i, l]) => (
+            {([["driver", "driver", "Drivers"], ["truck", "truck", "Trucks"], ["state", "state", "States"], ["license", "license", "Licenses"]] as const).map(([k, i, l]) => (
               <Link key={k} href={`/alerts?k=${k}`} className="flex items-center gap-2 rounded-xl bg-slate-50 p-3 hover:bg-slate-100">
-                <span className="text-lg" aria-hidden>{i}</span><span className={`num text-xl font-bold ${ak(k) ? "text-[var(--act)]" : ""}`}>{ak(k)}</span><span className="text-xs text-slate-500">{l}</span>
+                <I name={i} className="text-slate-500" /><span className={`num text-xl font-bold ${ak(k) ? "text-[var(--act)]" : ""}`}>{ak(k)}</span><span className="text-xs text-slate-500">{l}</span>
               </Link>
             ))}
           </div>
         </Card>
       </div>
 
+      <SectionTitle>Safety & compliance · 12 months</SectionTitle>
       <OverviewMore model={model} company={company} allowed={allowed} />
 
+      <SectionTitle>CSA & driving behaviour</SectionTitle>
+
       <div className="grid gap-5 lg:grid-cols-2">
-        <Card title={`CSA BASICs · ${csaCo}`} right={<span className={`text-xs ${live ? "text-[var(--good)]" : "text-slate-400"}`}>{live ? "● Live" : "Sample"} · DOT {CARRIERS[csaCo].dot}</span>}><CsaPanel rows={csaRows} /></Card>
-        <Card title="Top risky behaviours · 30d" right={<span className="text-xs text-slate-400">Samsara</span>}>
+        <Card title={`CSA BASICs · ${csaCo}`} right={<span className={`text-xs ${live ? "text-[var(--good)]" : "text-slate-500"}`}>{live ? "● Live" : "Sample"} · DOT {CARRIERS[csaCo].dot}</span>}><CsaPanel rows={csaRows} /></Card>
+        <Card title="Top risky behaviours · 30d" right={<span className="text-xs text-slate-500">Samsara</span>}>
           <div className="space-y-3">
             {behaviours.map((b) => (
               <div key={b.b} className="grid grid-cols-[130px_1fr_40px_44px] items-center gap-3 text-sm">
@@ -109,6 +116,7 @@ export default async function Overview({ searchParams }: { searchParams: SP }) {
         </Card>
       </div>
 
+      <SectionTitle>Where & delivery</SectionTitle>
       <div className="grid gap-5 lg:grid-cols-2">
         <Card title="Violations by state · 90d">
           <div className="grid gap-4 sm:grid-cols-[2fr_1fr]">
@@ -124,17 +132,6 @@ export default async function Overview({ searchParams }: { searchParams: SP }) {
           </div>
         </Card>
         <DeliveryStats model={model} company={company} allowed={allowed} />
-      </div>
-      <div className="grid gap-5 lg:grid-cols-2">
-        <Card title="Drivers" right={<div className="flex gap-1"><Chip href={q("tab=attention")} active={tab !== "top"}>Needs attention</Chip><Chip href={q("tab=top")} active={tab === "top"}>Top 5</Chip></div>}>
-          <ul className="space-y-2">
-            {list.map((d) => (
-              <li key={d.id}><Link href={`/drivers/${d.id}`} className="flex items-center gap-3 rounded-xl p-1.5 hover:bg-slate-50">
-                <Avatar initials={d.initials} size={32} /><div className="min-w-0 flex-1"><div className="truncate text-sm font-medium">{d.name}</div><MiniBar value={d.score!} /></div><ScoreBadge score={d.score} />
-              </Link></li>
-            ))}
-          </ul>
-        </Card>
       </div>
     </div>
   );

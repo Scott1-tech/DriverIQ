@@ -56,11 +56,11 @@ export default async function Monthly({ searchParams }: { searchParams: Promise<
           <div className="rounded-xl bg-slate-50 p-2"><div className="num text-xl font-bold">{list.length}</div>drivers</div>
         </div>
         <div className="mt-3 flex h-3 overflow-hidden rounded-full">{share.map(([k, v], i) => <div key={k} title={`${labels[k as keyof typeof labels]} ${Math.round((100 * v) / total)}%`} style={{ width: `${(100 * v) / total}%`, background: gain ? `hsl(142 60% ${35 + i * 10}%)` : `hsl(0 70% ${45 + i * 9}%)` }} />)}</div>
-        <div className="mt-1 flex flex-wrap gap-x-3 text-[11px] text-slate-500">{share.map(([k, v]) => <span key={k}>{labels[k as keyof typeof labels]} {Math.round((100 * v) / total)}%</span>)}</div>
-        <div className="mt-2 flex flex-wrap gap-2 text-[11px]">{COMPANIES.filter((c) => allowed.includes(c)).map((c) => <span key={c} className="pill bg-slate-100">{c} {list.filter((r) => r.d.companyId === c).length}</span>)}</div>
+        <div className="mt-1 flex flex-wrap gap-x-3 text-xs text-slate-500">{share.map(([k, v]) => <span key={k}>{labels[k as keyof typeof labels]} {Math.round((100 * v) / total)}%</span>)}</div>
+        <div className="mt-2 flex flex-wrap gap-2 text-xs">{COMPANIES.filter((c) => allowed.includes(c)).map((c) => <span key={c} className="pill bg-slate-100">{c} {list.filter((r) => r.d.companyId === c).length}</span>)}</div>
         <ul className="mt-3 divide-y divide-slate-100">{sorted.map((r) => (
           <li key={r.d.id}><Link href={`/drivers/${r.d.id}`} className="grid grid-cols-[1fr_80px_auto_44px] items-center gap-2 py-2 text-sm">
-            <div className="min-w-0"><div className="truncate font-medium">{r.d.name} <span className="text-xs text-slate-400">{r.d.companyId}</span></div><div className="truncate text-xs text-slate-500">{r.why.join(" · ") || "–"}</div></div>
+            <div className="min-w-0"><div className="truncate font-medium">{r.d.name} <span className="text-xs text-slate-500">{r.d.companyId}</span></div><div className="truncate text-xs text-slate-500">{r.why.join(" · ") || "–"}</div></div>
             <Spark values={r.spark} w={80} h={24} />
             <span className="num text-xs text-slate-500">{r.a} → {r.b}</span>
             <b className={`num text-right ${gain ? "text-[var(--good)]" : "text-[var(--act)]"}`}>{gain ? "+" : ""}{r.ch}</b>
@@ -81,7 +81,7 @@ export default async function Monthly({ searchParams }: { searchParams: Promise<
         ))}
       </div>
       <div className="grid gap-5 lg:grid-cols-3">
-        <Card title="Band movement" right={<span className="text-xs text-slate-400">last → this</span>}>
+        <Card title="Band movement" right={<span className="text-xs text-slate-500">last → this</span>}>
           <div className="grid grid-cols-[60px_repeat(3,1fr)] gap-1 text-center text-xs">
             <span />{BANDS.map((b) => <span key={b} className="font-semibold capitalize" style={{ color: BAND_COLOR[b] }}>{b}</span>)}
             {BANDS.map((f, i) => [<span key={f} className="self-center font-semibold capitalize" style={{ color: BAND_COLOR[f] }}>{f}</span>, ...matrix[i].map((n, j) => <div key={`${f}${j}`} className={`num rounded-lg p-3 text-lg font-bold ${i === j ? "bg-slate-100" : n ? (j > i ? "bg-red-50 text-[var(--act)]" : "bg-green-50 text-[var(--good)]") : "bg-slate-50 text-slate-300"}`}>{n}</div>)])}
@@ -96,22 +96,22 @@ export default async function Monthly({ searchParams }: { searchParams: Promise<
         </Card>
         <Card title="Events vs last month">
           {types.map(([t, l]) => { const now = vis.filter((e) => e.type === t && (t !== "load" || e.attributes.late) && inMonth(e.occurredAt, lastAt, thisAt)).length, prev = vis.filter((e) => e.type === t && (t !== "load" || e.attributes.late) && inMonth(e.occurredAt, prevAt, lastAt)).length; return (
-            <div key={t} className="flex items-center justify-between py-1 text-sm"><span>{l}</span><span className="num"><b>{now}</b> <span className={`text-xs ${t === "inspection" ? "" : now > prev ? "text-[var(--act)]" : now < prev ? "text-[var(--good)]" : "text-slate-400"}`}>{now === prev ? "±0" : now > prev ? `▲${now - prev}` : `▼${prev - now}`}</span></span></div>
+            <div key={t} className="flex items-center justify-between py-1 text-sm"><span>{l}</span><span className="num"><b>{now}</b> <span className={`text-xs ${t === "inspection" ? "" : now > prev ? "text-[var(--act)]" : now < prev ? "text-[var(--good)]" : "text-slate-500"}`}>{now === prev ? "±0" : now > prev ? `▲${now - prev}` : `▼${prev - now}`}</span></span></div>
           ); })}
         </Card>
       </div>
       <div className="grid gap-5 lg:grid-cols-2"><Group list={declined} gain={false} /><Group list={improved} gain /></div>
-      <Card title="Score heatmap · every driver" right={<span className="text-xs text-slate-400">sorted by this month's change</span>}>
+      <Card title="Score heatmap · every driver" right={<span className="text-xs text-slate-500">sorted by this month's change</span>}>
         <div className="max-h-[480px] overflow-auto">
-          <table className="text-xs"><thead><tr><th className="sticky left-0 bg-white px-2 text-left">Driver</th>{ends.map((a) => <th key={a} className="px-0.5 font-normal text-slate-400">{monthOf(a).slice(5)}</th>)}<th className="px-2">Δ</th></tr></thead>
+          <table className="text-xs"><thead><tr><th className="sticky left-0 bg-white px-2 text-left">Driver</th>{ends.map((a) => <th key={a} className="px-0.5 font-normal text-slate-500">{monthOf(a).slice(5)}</th>)}<th className="px-2">Δ</th></tr></thead>
             <tbody>{heat.map((r) => (
               <tr key={r.d.id}><td className="sticky left-0 max-w-40 truncate bg-white px-2"><Link href={`/drivers/${r.d.id}`}>{r.d.name}</Link></td>
                 {r.d.monthly.map((x, i) => { const b = band(x.score); return <td key={i} className="p-0.5"><div title={`${x.score ?? "–"}`} className={`h-4 w-6 rounded-sm ${i === idx ? "ring-1 ring-black" : ""}`} style={{ background: b ? BAND_COLOR[b] : "#eef2f7", opacity: x.score == null ? 1 : 0.35 + (x.score / 100) * 0.65 }} /></td>; })}
-                <td className={`num px-2 font-bold ${(r.ch ?? 0) < 0 ? "text-[var(--act)]" : (r.ch ?? 0) > 0 ? "text-[var(--good)]" : "text-slate-400"}`}>{r.ch ?? "–"}</td></tr>
+                <td className={`num px-2 font-bold ${(r.ch ?? 0) < 0 ? "text-[var(--act)]" : (r.ch ?? 0) > 0 ? "text-[var(--good)]" : "text-slate-500"}`}>{r.ch ?? "–"}</td></tr>
             ))}</tbody></table>
         </div>
       </Card>
-      <div className="text-xs text-slate-400"><ScoreBadge score={avgThis} /> frozen {thisAt?.slice(0, 10)} · rules v{rs.version}</div>
+      <div className="text-xs text-slate-500"><ScoreBadge score={avgThis} /> frozen {thisAt?.slice(0, 10)} · rules v{rs.version}</div>
     </div>
   );
 }

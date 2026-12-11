@@ -11,6 +11,8 @@ import { requestTermination } from "../../actions";
 import { Avatar, Card, Chip, Pill, Ring, Tile, Trend, BAND_COLOR, bandFor } from "@/components/ui";
 import { CATEGORIES, CATEGORY_LABEL, type FleetEvent } from "@/domain/types";
 
+import { I, IT } from "@/components/icons";
+
 const DAY = 86_400_000;
 const DOT: Record<string, string> = { accident: "var(--act)", violation: "var(--watch)", load: "#7c3aed", inspection: "var(--good)", none: "#cbd5e1" };
 const dotKind = (e: FleetEvent, counted: boolean) => (!counted && e.type !== "inspection" ? "none" : e.type === "accident" ? "accident" : e.type === "violation" ? "violation" : e.type === "load" ? "load" : e.type === "inspection" ? (e.attributes.violationCount ? "none" : "inspection") : "violation");
@@ -50,7 +52,7 @@ export default async function Profile({ params, searchParams }: { params: Promis
             <div className="min-w-0 flex-1">
               <h1 className="text-2xl font-bold">{d.name}</h1>
               <div className="mt-1 flex flex-wrap gap-x-4 gap-y-1 text-sm text-slate-500">
-                <span>{d.companyId}</span><Link href={`/trucks/${unit}`} className="text-sky-700">🚚 {unit.slice(1)}</Link><span>CDL {d.cdlState} ···{d.cdl.slice(-4)}</span><span>Hired {d.hireDate}</span>
+                <span>{d.companyId}</span><Link href={`/trucks/${unit}`} className="text-sky-700"><IT name="truck">{unit.slice(1)}</IT></Link><span>CDL {d.cdlState} ···{d.cdl.slice(-4)}</span><span>Hired {d.hireDate}</span>
               </div>
               <div className="mt-2 flex flex-wrap items-center gap-2">
                 {d.isNew ? <span className="pill bg-sky-50 text-sky-700">New driver</span> : <Pill band={d.band}>{d.tier === "low" ? "Low risk" : d.tier === "medium" ? "Medium risk" : "High risk"}</Pill>}
@@ -74,24 +76,24 @@ export default async function Profile({ params, searchParams }: { params: Promis
       </div>
 
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-        <Tile icon="🔎" label="Inspections" value={d.counts.inspections} sub={`${d.counts.clean} clean`} />
-        <Tile icon="⚠" label="Violations" value={d.counts.violations} sub={`${d.counts.disputed} disputed`} />
-        <Tile icon="💥" label="Accidents" value={d.counts.accidents} sub={`${d.counts.preventable} prev.`} />
-        <Tile icon="📄" label="Claims" value={d.counts.claims} />
-        <Tile icon="⏱" label="Late loads" value={d.counts.late} sub={`${d.counts.lateDriver} his fault`} />
-        <Tile icon="🏠" label="Home time" value={`${d.homeDays}d`} href={tabHref("home")} />
-        <Tile icon="🪪" label="MVR hits" value={d.counts.mvr} />
-        <Tile icon="📡" label="Samsara events" value={d.counts.samsara} />
+        <Tile icon="inspection" label="Inspections" value={d.counts.inspections} sub={`${d.counts.clean} clean`} />
+        <Tile icon="violation" label="Violations" value={d.counts.violations} sub={`${d.counts.disputed} disputed`} />
+        <Tile icon="accident" label="Accidents" value={d.counts.accidents} sub={`${d.counts.preventable} prev.`} />
+        <Tile icon="claim" label="Claims" value={d.counts.claims} />
+        <Tile icon="late" label="Late loads" value={d.counts.late} sub={`${d.counts.lateDriver} his fault`} />
+        <Tile icon="home" label="Home time" value={`${d.homeDays}d`} href={tabHref("home")} />
+        <Tile icon="mvr" label="MVR hits" value={d.counts.mvr} />
+        <Tile icon="samsara" label="Samsara events" value={d.counts.samsara} />
       </div>
 
       <div className="flex gap-2 overflow-x-auto">{[["score", "Score"], ["notes", "Notes & coaching"], ["home", "Home time"], ["documents", "Documents"]].map(([t, l]) => <Chip key={t} href={tabHref(t)} active={tab === t}>{l}</Chip>)}</div>
 
       {tab === "score" && (<>
         <div className="grid gap-5 lg:grid-cols-2">
-          <Card title="Score by category" right={<span className="text-xs text-slate-400">▮ fleet avg · rules v{rs.version}</span>}>
+          <Card title="Score by category" right={<span className="text-xs text-slate-500">▮ fleet avg · rules v{rs.version}</span>}>
             {CATEGORIES.map((c) => { const v = d.categories[c], b = bandFor(v, rs.bands.good, rs.bands.watch); return (
               <div key={c} className="grid grid-cols-[100px_1fr_36px_64px] items-center gap-3 py-2">
-                <span className="text-sm">{CATEGORY_LABEL[c]} <span className="text-xs text-slate-400">{rs.weights[c]}%</span></span>
+                <span className="text-sm">{CATEGORY_LABEL[c]} <span className="text-xs text-slate-500">{rs.weights[c]}%</span></span>
                 <div className="relative h-3 rounded-full bg-slate-100"><div className="grow-x h-full rounded-full" style={{ width: `${v}%`, background: b ? BAND_COLOR[b] : "#94a3b8" }} /><span className="absolute -top-1 h-5 w-[3px] rounded bg-black" style={{ left: `${fleetAvg[c]}%` }} title={`Fleet avg ${fleetAvg[c]}`} /></div>
                 <span className="num text-right font-bold">{v}</span><Pill band={b} />
               </div>
@@ -111,7 +113,7 @@ export default async function Profile({ params, searchParams }: { params: Promis
           <div className="overflow-x-auto"><div className="grid min-w-[560px] grid-cols-12 gap-1">
             {Array.from({ length: 12 }, (_, i) => { const dt = new Date(Date.parse(AS_OF) - (11 - i) * 30.4 * DAY); return (
               <div key={i} className="rounded-lg bg-slate-50 p-1.5">
-                <div className="mb-1 text-center text-[10px] text-slate-400">{dt.toLocaleString("en-US", { month: "short", timeZone: "UTC" })}</div>
+                <div className="mb-1 text-center text-xs text-slate-500">{dt.toLocaleString("en-US", { month: "short", timeZone: "UTC" })}</div>
                 <div className="flex min-h-6 flex-wrap justify-center gap-1">{strip.filter((l) => monthIdx(l.date) === i).map((l) => <i key={l.eventId + l.ruleId} className="h-2.5 w-2.5 rounded-full" style={{ background: DOT[dotKind(evMap.get(l.eventId)!, l.counted)] }} />)}</div>
               </div>
             ); })}
@@ -125,10 +127,10 @@ export default async function Profile({ params, searchParams }: { params: Promis
                   <tr key={l.eventId + l.ruleId}>
                     <td className="num">{l.date.slice(0, 10)}</td>
                     <td><i className="inline-block h-2.5 w-2.5 rounded-full" style={{ background: e ? DOT[dotKind(e, l.counted)] : "#cbd5e1" }} /></td>
-                    <td>{e?.attributes.title ?? "Harsh rate"}{e?.code ? <span className="ml-1 text-xs text-slate-400">{e.code}</span> : null}</td>
+                    <td>{e?.attributes.title ?? "Harsh rate"}{e?.code ? <span className="ml-1 text-xs text-slate-500">{e.code}</span> : null}</td>
                     <td className="text-xs text-slate-500">{l.counted ? `${l.reason} · v${l.ruleVersion}` : l.reason}</td>
-                    <td>{e ? <Link href={e.type === "inspection" || e.type === "violation" ? `/inspections/${encodeURIComponent(e.externalRef)}` : e.type === "accident" ? `/accidents/${e.id}` : `/proof/${e.id}`} className="text-xs font-semibold text-sky-700">{l.proof}</Link> : <span className="text-xs text-slate-400">rate</span>}</td>
-                    <td className={`num text-right font-bold ${l.counted ? (l.points < 0 ? "text-[var(--act)]" : "text-[var(--good)]") : "text-slate-400"}`}>{l.counted ? (l.target === "unit" ? "→ truck" : l.points > 0 ? `+${l.points}` : l.points) : "not counted"}</td>
+                    <td>{e ? <Link href={e.type === "inspection" || e.type === "violation" ? `/inspections/${encodeURIComponent(e.externalRef)}` : e.type === "accident" ? `/accidents/${e.id}` : `/proof/${e.id}`} className="text-xs font-semibold text-sky-700">{l.proof}</Link> : <span className="text-xs text-slate-500">rate</span>}</td>
+                    <td className={`num text-right font-bold ${l.counted ? (l.points < 0 ? "text-[var(--act)]" : "text-[var(--good)]") : "text-slate-500"}`}>{l.counted ? (l.target === "unit" ? "→ truck" : l.points > 0 ? `+${l.points}` : l.points) : "not counted"}</td>
                   </tr>
                 ); })}
               </tbody>
@@ -149,10 +151,10 @@ export default async function Profile({ params, searchParams }: { params: Promis
         const late = mine.filter((e) => e.type === "load");
         return (<>
           <div className="grid gap-5 lg:grid-cols-2">
-            <Card title="CSA points countdown · 24 mo" right={<span className="text-xs text-slate-400">if no new violations</span>}>
+            <Card title="CSA points countdown · 24 mo" right={<span className="text-xs text-slate-500">if no new violations</span>}>
               <div className="flex h-24 items-end gap-0.5">{cd.map((c) => <div key={c.at} title={`${c.at.slice(0, 7)}: ${c.points}`} className="grow-y flex-1 rounded-t bg-[var(--csa)]" style={{ height: `${(c.points / maxCd) * 100}%`, opacity: c.points ? 1 : 0.15 }} />)}</div>
               <ul className="mt-3 max-h-40 space-y-1 overflow-y-auto text-xs">{pts.sort((a, b) => b.occurredAt.localeCompare(a.occurredAt)).map(({ e, ...p }) => (
-                <li key={e.id} className="flex gap-2"><Link href={`/inspections/${encodeURIComponent(e.externalRef)}`} className="font-mono text-sky-700">{e.code}</Link><span className="num ml-auto font-bold">{csaPoints(p, model.asOf)} pts</span><span className="num text-slate-400">off {steps(e.occurredAt).dropOff.slice(0, 10)}</span></li>
+                <li key={e.id} className="flex gap-2"><Link href={`/inspections/${encodeURIComponent(e.externalRef)}`} className="font-mono text-sky-700">{e.code}</Link><span className="num ml-auto font-bold">{csaPoints(p, model.asOf)} pts</span><span className="num text-slate-500">off {steps(e.occurredAt).dropOff.slice(0, 10)}</span></li>
               ))}</ul>
             </Card>
             <Card title="Since hire">
@@ -166,23 +168,23 @@ export default async function Profile({ params, searchParams }: { params: Promis
                 <tr><td>Late by driver / other</td><td className="num text-right">{late.filter((e) => e.attributes.lateCause === "driver").length} / {late.filter((e) => e.attributes.lateCause !== "driver").length}</td><td></td></tr>
                 <tr><td>Claims $</td><td className="num text-right">${acc.reduce((s, e) => s + (e.attributes.cost ?? 0), 0).toLocaleString()}</td><td></td></tr>
               </tbody></table>
-              <div className="mt-3 flex flex-wrap gap-1 text-[11px]">{(() => { const groups = new Map<string, number>(); for (const v of viol) groups.set(codeGroup(v.code), (groups.get(codeGroup(v.code)) ?? 0) + 1);
+              <div className="mt-3 flex flex-wrap gap-1 text-xs">{(() => { const groups = new Map<string, number>(); for (const v of viol) groups.set(codeGroup(v.code), (groups.get(codeGroup(v.code)) ?? 0) + 1);
                 const allV = mine.filter((e) => e.type === "violation");
                 return [["Repeat", [...groups.values()].filter((n) => n >= 2).length, "bg-red-50 text-[var(--act)]"], ["Severe", viol.filter((e) => severity(e) >= 7).length, "bg-red-50 text-[var(--act)]"], ["OOS", viol.filter((e) => e.attributes.oos).length, "bg-red-50 text-[var(--act)]"], ["Disputed", allV.filter((e) => e.attributes.dispute).length, "bg-sky-50 text-sky-700"], ["Truck fault", allV.filter((e) => isTruckFault(e, rs)).length, "bg-slate-100 text-slate-600"]].map(([l, n, c]) => <span key={String(l)} className={`pill ${c}`}>{l} {n}</span>); })()}</div>
               <div className="mt-3 grid grid-cols-3 gap-2 text-center text-xs">
                 {[["Refused", mine.filter((e) => e.type === "refusal" && !e.attributes.noShow).length], ["No-shows", mine.filter((e) => e.type === "refusal" && e.attributes.noShow).length], ["Late pickups", late.filter((e) => e.attributes.stop === "pickup").length]].map(([l, n]) => <div key={String(l)} className="rounded-xl bg-slate-50 p-2"><div className="num text-lg font-bold">{n}</div>{l}</div>)}
               </div>
-              <ul className="mt-3 space-y-1 text-sm">{acc.map((e) => <li key={e.id}><Link href={`/accidents/${e.id}`} className="flex gap-2"><span className="num text-slate-500">{e.occurredAt.slice(0, 10)}</span><span className="truncate">{e.attributes.place ?? e.state}</span><span className={`pill ml-auto ${e.attributes.fault === "preventable" ? "bg-red-50 text-[var(--act)]" : e.attributes.fault === "non_preventable" ? "bg-green-50 text-[var(--good)]" : "bg-amber-50 text-[var(--watch)]"}`}>{e.attributes.fault ?? "pending"}</span></Link></li>)}</ul>
+              <ul className="mt-3 space-y-1 text-sm">{acc.map((e) => <li key={e.id}><Link href={`/accidents/${e.id}`} className="flex gap-2"><span className="num text-slate-500">{e.occurredAt.slice(0, 10)}</span><span className="truncate">{e.attributes.place ?? e.state}</span><span className={`pill ml-auto ${e.attributes.fault === "preventable" ? "bg-red-50 text-[var(--act)]" : e.attributes.fault === "non_preventable" ? "bg-green-50 text-[var(--good)]" : "bg-amber-50 text-[var(--watch-text)]"}`}>{e.attributes.fault ?? "pending"}</span></Link></li>)}</ul>
             </Card>
           </div>
           <div className="grid gap-5 lg:grid-cols-2">
-            <Card title="License & MVR" right={<span className="text-xs text-slate-400">SambaSafety</span>}>
+            <Card title="License & MVR" right={<span className="text-xs text-slate-500">SambaSafety</span>}>
               <div className="flex flex-wrap gap-2 text-sm"><span className="pill bg-slate-100">CDL {d.cdlState} ···{d.cdl.slice(-4)}</span><span className={`pill ${(Date.parse(d.cdlExpires) - Date.parse(model.asOf)) / DAY <= 30 ? "bg-red-50 text-[var(--act)]" : "bg-green-50 text-[var(--good)]"}`}>Expires {d.cdlExpires}</span><span className="pill bg-green-50 text-[var(--good)]">Valid</span></div>
-              <ul className="mt-3 divide-y divide-slate-100 text-sm">{mine.filter((e) => e.type === "mvr_item").map((e) => <li key={e.id} className="flex items-center gap-2 py-2"><span className="num text-slate-500">{e.occurredAt.slice(0, 10)}</span><span className="flex-1">{e.attributes.title}</span><span className={`pill ${e.attributes.mvrSeverity === "major" ? "bg-red-50 text-[var(--act)]" : "bg-amber-50 text-[var(--watch)]"}`}>{e.attributes.mvrSeverity}</span>{!e.attributes.mvrVerified && <span className="pill bg-slate-100 text-slate-500">not verified</span>}</li>)}
-                {!mine.some((e) => e.type === "mvr_item") && <li className="py-2 text-slate-400">No MVR hits</li>}</ul>
+              <ul className="mt-3 divide-y divide-slate-100 text-sm">{mine.filter((e) => e.type === "mvr_item").map((e) => <li key={e.id} className="flex items-center gap-2 py-2"><span className="num text-slate-500">{e.occurredAt.slice(0, 10)}</span><span className="flex-1">{e.attributes.title}</span><span className={`pill ${e.attributes.mvrSeverity === "major" ? "bg-red-50 text-[var(--act)]" : "bg-amber-50 text-[var(--watch-text)]"}`}>{e.attributes.mvrSeverity}</span>{!e.attributes.mvrVerified && <span className="pill bg-slate-100 text-slate-500">not verified</span>}</li>)}
+                {!mine.some((e) => e.type === "mvr_item") && <li className="py-2 text-slate-500">No MVR hits</li>}</ul>
             </Card>
             {state.role === "admin" && (
-              <Card title="Termination request" right={<span className="text-xs text-slate-400">a score never terminates anyone</span>}>
+              <Card title="Termination request" right={<span className="text-xs text-slate-500">a score never terminates anyone</span>}>
                 <form action={requestTermination.bind(null, { driverId: d.id })} className="space-y-2">
                   <textarea name="reason" required minLength={10} placeholder="Written reason (required)" className="input h-20" />
                   <input name="signoff" required placeholder="Sign-off by (second person, name)" className="input" />
@@ -204,7 +206,7 @@ export default async function Profile({ params, searchParams }: { params: Promis
               <button className="btn">Log coaching</button>
             </form>
           )}
-          <ul className="divide-y divide-slate-100">{notes.map((n, i) => <li key={i} className="flex items-center gap-3 py-2 text-sm"><span className="num w-24 text-slate-500">{n.at}</span><span className="flex-1 font-medium">{n.topic}</span><span className="text-xs text-slate-500">{n.by}</span>{n.signed ? <span className="pill bg-green-50 text-[var(--good)]">✓ Signed</span> : <span className="pill bg-amber-50 text-[var(--watch)]">Unsigned</span>}</li>)}{!notes.length && <li className="py-4 text-sm text-slate-400">No notes</li>}</ul>
+          <ul className="divide-y divide-slate-100">{notes.map((n, i) => <li key={i} className="flex items-center gap-3 py-2 text-sm"><span className="num w-24 text-slate-500">{n.at}</span><span className="flex-1 font-medium">{n.topic}</span><span className="text-xs text-slate-500">{n.by}</span>{n.signed ? <span className="pill bg-green-50 text-[var(--good)]">✓ Signed</span> : <span className="pill bg-amber-50 text-[var(--watch-text)]">Unsigned</span>}</li>)}{!notes.length && <li className="py-4 text-sm text-slate-500">No notes</li>}</ul>
         </Card>
       )}
       {tab === "home" && (() => {
@@ -216,16 +218,16 @@ export default async function Profile({ params, searchParams }: { params: Promis
           <Card title="Home time · 120 days">
             <div className="grid grid-cols-2 gap-2 md:grid-cols-4">
               {[["Home trips · 90d", me?.trips90 ?? 0, hs.tripsPerDriver], ["Avg days out", (me?.avgOut ?? 0).toFixed(1), hs.avgOut], ["Avg days home", (me?.avgHome ?? 0).toFixed(1), hs.avgHome], ["Out now", me?.daysOutNow ? `${me.daysOutNow}d` : "Home", null]].map(([l, v, f]) => (
-                <div key={String(l)} className="rounded-xl bg-slate-50 p-3"><div className="num text-xl font-bold">{v}</div><div className="text-[11px] text-slate-500">{l}{f != null && <> · fleet {f}</>}</div></div>
+                <div key={String(l)} className="rounded-xl bg-slate-50 p-3"><div className="num text-xl font-bold">{v}</div><div className="text-xs text-slate-500">{l}{f != null && <> · fleet {f}</>}</div></div>
               ))}
             </div>
             <div className="mt-4 text-xs font-semibold text-slate-500">On road vs home</div>
             <div className="relative mt-1 h-6 rounded-full bg-green-100">{trips.filter((t) => !t.back || Date.parse(t.back) > t0).map((t) => <div key={t.left} title={`${t.left} → ${t.back ?? "now"}`} className="absolute h-6 rounded-full bg-[var(--navy)]" style={{ left: `${x(t.left)}%`, width: `${x(t.back ?? model.asOf) - x(t.left)}%` }} />)}</div>
-            <div className="mt-1 flex justify-between text-[10px] text-slate-400"><span>−120d</span><span><i className="mr-1 inline-block h-2 w-2 rounded-sm bg-[var(--navy)]" />on road <i className="mx-1 inline-block h-2 w-2 rounded-sm bg-green-200" />home</span><span>today</span></div>
-            <table className="t mt-4"><thead><tr><th>Left home</th><th>Back</th><th className="text-right">Days out</th><th>Request</th></tr></thead><tbody>
+            <div className="mt-1 flex justify-between text-xs text-slate-500"><span>−120d</span><span><i className="mr-1 inline-block h-2 w-2 rounded-sm bg-[var(--navy)]" />on road <i className="mx-1 inline-block h-2 w-2 rounded-sm bg-green-200" />home</span><span>today</span></div>
+            <div className="mt-4 overflow-x-auto"><table className="t"><thead><tr><th>Left home</th><th>Back</th><th className="text-right">Days out</th><th>Request</th></tr></thead><tbody>
               {[...trips].reverse().map((t) => <tr key={t.left}><td className="num">{t.left}</td><td className="num">{t.back ?? "on road"}</td><td className="num text-right">{Math.round(((t.back ? Date.parse(t.back) : Date.parse(model.asOf)) - Date.parse(t.left)) / DAY)}</td>
-                <td><span className={`pill ${t.request === "on_time" ? "bg-green-50 text-[var(--good)]" : t.request === "moved_later" ? "bg-amber-50 text-[var(--watch)]" : "bg-slate-100 text-slate-500"}`}>{t.request.replace("_", " ")}</span></td></tr>)}
-            </tbody></table>
+                <td><span className={`pill ${t.request === "on_time" ? "bg-green-50 text-[var(--good)]" : t.request === "moved_later" ? "bg-amber-50 text-[var(--watch-text)]" : "bg-slate-100 text-slate-500"}`}>{t.request.replace("_", " ")}</span></td></tr>)}
+            </tbody></table></div>
           </Card>
         );
       })()}
@@ -233,10 +235,10 @@ export default async function Profile({ params, searchParams }: { params: Promis
         <Card title="Documents">
           <ul className="divide-y divide-slate-100">
             {[["CDL", d.cdlExpires], ["Medical card", d.medExpires]].map(([n, x]) => { const days = daysTo(x); return (
-              <li key={n} className="flex items-center gap-3 py-3"><span className="text-xl">🪪</span><span className="flex-1 font-medium">{n}</span><span className="num text-sm text-slate-500">{x}</span><span className={`pill ${days <= 30 ? "bg-red-50 text-[var(--act)]" : "bg-green-50 text-[var(--good)]"}`}>{days}d</span></li>
+              <li key={n} className="flex items-center gap-3 py-3"><I name="license" size={20} className="text-slate-500" /><span className="flex-1 font-medium">{n}</span><span className="num text-sm text-slate-500">{x}</span><span className={`pill ${days <= 30 ? "bg-red-50 text-[var(--act)]" : "bg-green-50 text-[var(--good)]"}`}>{days}d</span></li>
             ); })}
             {(await liveDocuments(d.id)).map((doc) => (
-              <li key={doc.id} className="flex items-center gap-3 py-3"><span className="text-xl">📄</span><span className="flex-1"><span className="font-medium">{doc.kind.replace("_", " ")}</span> <span className="text-xs text-slate-400">{doc.file_name}{doc.report_number ? ` · #${doc.report_number}` : ""}</span></span>
+              <li key={doc.id} className="flex items-center gap-3 py-3"><I name="claim" size={20} className="text-slate-500" /><span className="flex-1"><span className="font-medium">{doc.kind.replace("_", " ")}</span> <span className="text-xs text-slate-500">{doc.file_name}{doc.report_number ? ` · #${doc.report_number}` : ""}</span></span>
                 {doc.expires_on && <span className="num text-sm text-slate-500">{doc.expires_on}</span>}{doc.url && <a href={doc.url} className="text-xs font-semibold text-sky-700">Open</a>}</li>
             ))}
           </ul>
@@ -249,7 +251,7 @@ export default async function Profile({ params, searchParams }: { params: Promis
               <label className="text-xs text-slate-500">Report date<input name="report_date" type="date" className="input" /></label>
               <input name="codes" placeholder="Violation codes, comma" className="input" />
               <button className="btn sm:col-span-3">Upload</button>
-            </form>) : <div className="mt-4 text-xs text-slate-400">Uploads turn on with Supabase</div>) : null}
+            </form>) : <div className="mt-4 text-xs text-slate-500">Uploads turn on with Supabase</div>) : null}
         </Card>
       )}
     </div>

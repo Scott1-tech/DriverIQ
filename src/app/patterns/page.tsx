@@ -10,6 +10,8 @@ import { COMPANIES, type CompanyId } from "@/domain/types";
 import type { PatternKind } from "@/domain/patterns";
 import { createTask } from "../actions";
 
+import { IT } from "@/components/icons";
+
 const KINDS: { k: PatternKind; label: string; rule: (m: ReturnType<typeof Object>) => string }[] = [
   { k: "state_hot_spot", label: "State hot spots", rule: (p) => `≥${p.stateHotSpot.minEvents} · ≥${p.stateHotSpot.minDrivers} drivers · 90d` },
   { k: "truck_repeat", label: "Truck repeats", rule: (p) => `≥${p.truckRepeat.minEvents} · ≥${p.truckRepeat.minDrivers} drivers · 90d` },
@@ -58,11 +60,11 @@ export default async function Patterns({ searchParams }: { searchParams: Promise
 
   return (
     <div className="fade mx-auto max-w-7xl space-y-5">
-      <div className="flex flex-wrap items-center justify-between gap-3"><h1 className="text-2xl font-bold">Patterns</h1><div className="flex items-center gap-2"><form action="/inspections"><input name="q" placeholder="Find inspection · report, VIN, plate" className="input w-64" /></form><CompanySwitch current={company} base="/patterns" allowed={allowed} /></div></div>
+      <div className="flex flex-wrap items-center justify-between gap-3"><h1 className="text-2xl font-bold">Patterns</h1><div className="flex min-w-0 flex-wrap items-center gap-2"><form action="/inspections" className="w-full sm:w-auto"><input name="q" placeholder="Find inspection · report, VIN, plate" className="input sm:w-64" /></form><CompanySwitch current={company} base="/patterns" allowed={allowed} /></div></div>
       <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
         {KINDS.map((k) => { const n = findings.filter((f) => f.kind === k.k).length; return (
           <Link key={k.k} href={q({ kind: kind === k.k ? undefined : k.k })} className={`card p-4 ${kind === k.k ? "ring-2 ring-[var(--navy)]" : ""}`}>
-            <div className={`num text-3xl font-extrabold ${n ? "text-[var(--act)]" : "text-slate-300"}`}>{n}</div><div className="text-sm font-semibold">{k.label}</div><div className="text-[11px] text-slate-400">{k.rule(model.rs.patterns)}</div>
+            <div className={`num text-3xl font-extrabold ${n ? "text-[var(--act)]" : "text-slate-300"}`}>{n}</div><div className="text-sm font-semibold">{k.label}</div><div className="text-xs text-slate-500">{k.rule(model.rs.patterns)}</div>
           </Link>
         ); })}
       </div>
@@ -75,26 +77,26 @@ export default async function Patterns({ searchParams }: { searchParams: Promise
               <div className="grid grid-cols-3 gap-2 text-center">
                 <div><div className="num text-2xl font-bold">{sv.length}</div><div className="text-xs text-slate-500">violations</div></div>
                 <div><div className="num text-2xl font-bold">{rate(sv.length, sInsp)}</div><div className="text-xs text-slate-500">per 100 insp.</div></div>
-                <div><div className="num text-2xl font-bold text-slate-400">{rate(v90.length, fleetInsp)}</div><div className="text-xs text-slate-500">fleet</div></div>
+                <div><div className="num text-2xl font-bold text-slate-500">{rate(v90.length, fleetInsp)}</div><div className="text-xs text-slate-500">fleet</div></div>
               </div>
               <HBars rows={sCodes.slice(0, 5).map(([c, n]) => ({ label: libEntry(c)?.description.split("–")[0] ?? c, value: n, href: `/codes?code=${encodeURIComponent(c)}` }))} />
               <ul className="max-h-40 space-y-1 overflow-y-auto text-xs">{sv.map((e) => <li key={e.id} className="flex gap-2"><span className="num text-slate-500">{e.occurredAt.slice(0, 10)}</span><Link href={`/inspections/${encodeURIComponent(e.externalRef)}`} className="font-mono text-sky-700">{e.externalRef}</Link><span className="truncate">{name(e.driverId)}</span></li>)}</ul>
               <div className="flex gap-2"><form action={createTask.bind(null, { companyId: company ?? sv[0]?.companyId ?? "PTG", kind: "warn_drivers", title: `Warn drivers who run ${st} · ${sCodes[0]?.[0] ?? ""}` })}><button className="btn">Warn drivers</button></form>{sv.some((e) => isTruckFault(e, model.rs)) && <form action={createTask.bind(null, { companyId: company ?? sv[0]?.companyId ?? "PTG", kind: "notify_shop", title: `Shop: equipment violations in ${st}` })}><button className="btn btn-ghost">Notify shop</button></form>}</div>
             </div>
-          ) : <div className="py-10 text-center text-sm text-slate-400">Click a state on the map</div>}
+          ) : <div className="py-10 text-center text-sm text-slate-500">Click a state on the map</div>}
         </Card>
       </div>
 
       <div className="grid gap-5 lg:grid-cols-2">
         <Card title="Truck repeats">
           <ul className="space-y-2">{findings.filter((f) => f.kind === "truck_repeat").map((f) => { const evs = ev.filter((e) => f.eventIds.includes(e.id)); return (
-            <li key={f.fingerprint}><Link href={`/trucks/${f.keys.unit}`} className="flex items-center gap-3 rounded-xl bg-slate-50 p-3"><b>🚚 {f.keys.unit.slice(1)}</b><span className="text-sm">{libEntry(f.keys.code)?.description ?? f.keys.code}</span><span className="ml-auto"><Squares n={f.count} /></span><span className="text-xs text-slate-500">{new Set(evs.map((e) => e.driverId)).size} drivers</span></Link></li>
-          ); })}{!findings.some((f) => f.kind === "truck_repeat") && <li className="text-sm text-slate-400">None</li>}</ul>
+            <li key={f.fingerprint}><Link href={`/trucks/${f.keys.unit}`} className="flex items-center gap-3 rounded-xl bg-slate-50 p-3"><b><IT name="truck">{f.keys.unit.slice(1)}</IT></b><span className="text-sm">{libEntry(f.keys.code)?.description ?? f.keys.code}</span><span className="ml-auto"><Squares n={f.count} /></span><span className="text-xs text-slate-500">{new Set(evs.map((e) => e.driverId)).size} drivers</span></Link></li>
+          ); })}{!findings.some((f) => f.kind === "truck_repeat") && <li className="text-sm text-slate-500">None</li>}</ul>
         </Card>
         <Card title="Fleet code trends · 30d vs 90d">
           <ul className="space-y-2">{findings.filter((f) => f.kind === "fleet_trend").map((f) => (
-            <li key={f.fingerprint} className="flex items-center gap-3 text-sm"><b>{f.keys.company}</b><Link href={`/codes?code=${encodeURIComponent(f.keys.code)}`} className="font-mono text-sky-700">{f.keys.code}</Link><span className="num ml-auto font-bold text-[var(--act)]">{f.count}</span><form action={createTask.bind(null, { companyId: f.keys.company as CompanyId, kind: "toolbox_talk", title: `Toolbox talk · ${f.keys.code}`, findingFingerprint: f.fingerprint })}><button className="pill bg-amber-50 text-[var(--watch)]">Toolbox talk</button></form></li>
-          ))}{!findings.some((f) => f.kind === "fleet_trend") && <li className="text-sm text-slate-400">None</li>}</ul>
+            <li key={f.fingerprint} className="flex items-center gap-3 text-sm"><b>{f.keys.company}</b><Link href={`/codes?code=${encodeURIComponent(f.keys.code)}`} className="font-mono text-sky-700">{f.keys.code}</Link><span className="num ml-auto font-bold text-[var(--act)]">{f.count}</span><form action={createTask.bind(null, { companyId: f.keys.company as CompanyId, kind: "toolbox_talk", title: `Toolbox talk · ${f.keys.code}`, findingFingerprint: f.fingerprint })}><button className="pill bg-amber-50 text-[var(--watch-text)]">Toolbox talk</button></form></li>
+          ))}{!findings.some((f) => f.kind === "fleet_trend") && <li className="text-sm text-slate-500">None</li>}</ul>
         </Card>
       </div>
 
@@ -128,18 +130,18 @@ export default async function Patterns({ searchParams }: { searchParams: Promise
       <div className="grid gap-5 lg:grid-cols-2">
         <Card title="Repeat violations · same driver">
           <ul className="space-y-2">{repeats.map(([k, l]) => { const [d, c] = k.split("|"); return (
-            <li key={k} className="grid grid-cols-[1fr_auto_auto] items-center gap-3 text-sm"><Link href={`/drivers/${d}`} className="truncate font-medium">{name(d)}</Link><span className="font-mono text-xs">{c}</span>
-              <span className="flex gap-1">{l.map((e) => <Link key={e.id} href={`/inspections/${encodeURIComponent(e.externalRef)}`} title={e.occurredAt.slice(0, 10)} className="h-3 w-3 rounded-full bg-[var(--act)]" />)}</span></li>
+            <li key={k}><Link href={`/drivers/${d}`} className="grid min-h-11 grid-cols-[1fr_auto_auto] items-center gap-3 rounded-lg px-1 text-sm hover:bg-slate-50"><span className="truncate font-medium">{name(d)}</span><span className="font-mono text-xs">{c}</span>
+              <span className="flex gap-1" aria-label={`${l.length} times`}>{l.map((e) => <span key={e.id} title={e.occurredAt.slice(0, 10)} className="h-3 w-3 rounded-full bg-[var(--act)]" />)}</span></Link></li>
           ); })}</ul>
         </Card>
-        <Card title="Open findings" right={<span className="text-[11px] text-slate-400">false alarms: {Object.entries(model.falseAlarm).filter(([, v]) => v > 0).map(([k, v]) => `${k.split("_")[0]} ${Math.round(v * 100)}%`).join(" · ") || "none"}</span>}>
+        <Card title="Open findings" right={<span className="text-xs text-slate-500">false alarms: {Object.entries(model.falseAlarm).filter(([, v]) => v > 0).map(([k, v]) => `${k.split("_")[0]} ${Math.round(v * 100)}%`).join(" · ") || "none"}</span>}>
           <ul className="max-h-80 divide-y divide-slate-100 overflow-y-auto text-sm">{findings.filter((f) => !kind || f.kind === kind).slice(0, 60).map((f) => (
             <li key={f.fingerprint} className="flex items-center gap-2 py-2"><span className="pill bg-slate-100 text-xs">{f.kind.replace("_", " ")}</span><span className="truncate">{Object.values(f.keys).map((x) => (x.startsWith("D") && x.length === 4 ? name(x) : x)).join(" · ")}</span><b className="num ml-auto">{f.count}</b><Link href={`/findings/${encodeURIComponent(f.fingerprint)}`} className="text-xs font-semibold text-sky-700">Evidence</Link></li>
           ))}</ul>
         </Card>
       </div>
 
-      <Card title="Inspection risk by state · 12 mo" right={<span className="text-xs text-slate-400">red = worse than fleet</span>}>
+      <Card title="Inspection risk by state · 12 mo" right={<span className="text-xs text-slate-500">red = worse than fleet</span>}>
         <div className="overflow-x-auto"><table className="t"><thead><tr><th>State</th><th className="text-right">Insp.</th><th className="text-right">Clean</th><th className="text-right">Driver OOS</th><th className="text-right">Truck OOS</th><th>L1 / L2 / L3</th><th>Top code</th><th>Hot county</th></tr></thead><tbody>
           {states.map((r) => (
             <tr key={r.s}><td><Link href={q({ state: r.s })} className="font-bold text-sky-700">{r.s}</Link></td><td className="num text-right">{r.n}</td>

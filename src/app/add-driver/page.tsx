@@ -21,7 +21,7 @@ export default function AddDriver() {
       {step === 2 && (
         <form className="card space-y-4 p-5" onSubmit={(e) => { e.preventDefault(); setStep(3); }}>
           <div className="grid grid-cols-3 gap-2 text-center text-xs">
-            {Object.keys(found).map((s) => <div key={s} className="rounded-xl bg-amber-50 p-2 text-[var(--watch)]">⏸ {s}<div className="text-slate-500">not connected</div></div>)}
+            {Object.keys(found).map((s) => <div key={s} className="rounded-xl bg-amber-50 p-2 text-[var(--watch-text)]">⏸ {s}<div className="text-slate-500">not connected</div></div>)}
           </div>
           <div className="text-xs text-slate-500">Missing fields</div>
           <label className="block text-sm font-medium">Full name<input className="input mt-1" required /></label>
