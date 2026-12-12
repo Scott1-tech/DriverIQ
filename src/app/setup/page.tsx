@@ -14,9 +14,10 @@ async function runSetup(fd: FormData) {
   if (!process.env.CRON_SECRET || !safeEqual(code, process.env.CRON_SECRET)) redirect(`/setup?e=${encodeURIComponent("Wrong setup code. Use the CRON_SECRET value from Vercel → Settings → Environment Variables.")}`);
   const email = z.string().email().parse(String(fd.get("email") ?? "").trim());
   const password = z.string().min(10, "Password: at least 10 characters").parse(fd.get("password"));
-  try { await bootstrap(email, password); } catch (e) { redirect(`/setup?e=${encodeURIComponent((e as Error).message)}`); }
+  try { await bootstrap(email, password); } catch (e) { redirect(`/setup?e=${encodeURIComponent("Setup failed: " + (e as Error).message)}`); }
   const sb = await userClient();
-  await sb.auth.signInWithPassword({ email, password });
+  const { error } = await sb.auth.signInWithPassword({ email, password });
+  if (error) redirect(`/login?e=${encodeURIComponent("Account created, but sign-in failed: " + error.message)}`);
   redirect("/");
 }
 
@@ -28,9 +29,10 @@ async function resetPassword(fd: FormData) {
   if (!process.env.CRON_SECRET || !safeEqual(code, process.env.CRON_SECRET)) redirect(`/setup?reset=1&e=${encodeURIComponent("Wrong setup code.")}`);
   const email = z.string().email().parse(String(fd.get("email") ?? "").trim());
   const password = z.string().min(10, "Password: at least 10 characters").parse(fd.get("password"));
-  try { await resetAdminPassword(email, password); } catch (e) { redirect(`/setup?reset=1&e=${encodeURIComponent((e as Error).message)}`); }
+  try { await resetAdminPassword(email, password); } catch (e) { redirect(`/setup?reset=1&e=${encodeURIComponent("Reset failed: " + (e as Error).message)}`); }
   const sb = await userClient();
-  await sb.auth.signInWithPassword({ email, password });
+  const { error } = await sb.auth.signInWithPassword({ email, password });
+  if (error) redirect(`/login?e=${encodeURIComponent("Password WAS changed, but sign-in failed: " + error.message)}`);
   redirect("/");
 }
 
