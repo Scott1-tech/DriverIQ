@@ -333,3 +333,14 @@ export async function loadCrashTypes(formData: FormData) {
   await repo.auditRow(user.id, null, `Crash type list v${version} loaded · ${list.length} types`);
   refresh();
 }
+
+/** Admin: apply database migrations that haven't run yet. */
+export async function updateDatabase() {
+  const { user, live } = await currentUser();
+  if (!can.editSettings(user)) throw new Error("Admin only");
+  if (!live) throw new Error("Needs Supabase (live mode)");
+  const { migrateDatabase } = await import("@/db/bootstrap");
+  const r = await migrateDatabase();
+  await repo.auditRow(user.id, null, `Database updated · applied ${r.applied.join(", ") || "none"}${r.baselined.length ? ` · baselined ${r.baselined.join(", ")}` : ""}`);
+  refresh();
+}

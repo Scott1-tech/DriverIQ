@@ -96,7 +96,7 @@ The 30-minute and hourly schedules need **Vercel Pro**, because Hobby runs sched
 ## 8. Database (Supabase)
 
 1. Create a project at supabase.com (Pro plan, so point-in-time recovery is available).
-2. Open **SQL Editor**, paste `supabase/migrations/20261211000000_init.sql` and run it. Or, with the Supabase command-line tool: `supabase link` and then `supabase db push`.
+2. Easiest: open `/setup` on the app. It creates every table and your admin account. (Or paste `supabase/setup.sql` into the SQL Editor of an **empty** database.)
 3. Copy these from Project Settings → API into Vercel:
    - `SUPABASE_URL`
    - `SUPABASE_SERVICE_ROLE_KEY`: secret, used by the server only
@@ -148,3 +148,11 @@ Claims are entered in DataTruck, so DriverIQ pulls them through the DataTruck co
   - A CDL or medical card expiry date entered here updates the driver's expiry alerts.
 - **DataQs:** open a violation's proof page and enter the case #. Its points freeze at zero until the dispute is decided in Review queue → Open disputes.
 - **FMCSA Portal file:** on the Connections page, upload each company's monthly SMS results CSV. Those percentiles fill the CSA panel wherever FMCSA hides them from public tools.
+
+## 14. Database updates (migration runner)
+- New tables or changes ship as files in `supabase/migrations/`. The app records each applied file in `public.schema_migrations`.
+- **Updates are applied automatically once a day** (`/api/jobs/migrate`), or right away with **Settings → Database → Update database** (admin).
+- A database set up by hand with an older `setup.sql` is detected: files whose tables already exist are recorded as "baseline", the rest are applied. Any other error stops the run and nothing half-applied is recorded (each file runs in a transaction).
+- Never re-run `setup.sql` on an existing database; it's for empty databases only. Regenerate it with `scripts/build-setup-sql.sh` after adding a migration.
+- Needs `POSTGRES_URL` (added by Vercel's Supabase integration).
+- Tested against Postgres 16: `DIQ_TEST_PG=postgres://… DIQ_TEST_STUB_SQL="…" npx vitest run src/db`.

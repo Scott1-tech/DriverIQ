@@ -1,6 +1,10 @@
 {
   "crons": [
     {
+      "path": "/api/jobs/migrate",
+      "schedule": "3 7 * * *"
+    },
+    {
       "path": "/api/sync/fmcsa",
       "schedule": "17 7 * * *"
     },

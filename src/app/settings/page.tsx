@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { loadPageContext } from "@/data/session";
-import { loadCodeLibrary, loadCrashTypes, resetDemo, saveSettings, setRole, signOut, verifyCompany } from "../actions";
+import { loadCodeLibrary, loadCrashTypes, resetDemo, saveSettings, setRole, signOut, updateDatabase, verifyCompany } from "../actions";
 import { currentLibrary } from "@/data/library";
 import { DEFAULT_TYPE_RULES } from "@/domain/driverTypes";
 import { CARRIERS } from "@/domain/companies";
@@ -25,6 +25,8 @@ export default async function Settings() {
   }
   const verified = companies.filter((c) => c.verifiedName && c.allowed).length;
   const hasKey = !!process.env.FMCSA_WEBKEY;
+  let pending: string[] | null = null;
+  if (live && admin) { try { const b = await import("@/db/bootstrap"); if (b.isBootstrapConfigured()) pending = await b.pendingMigrations(); } catch { pending = null; } }
   return (
     <div className="fade mx-auto max-w-6xl space-y-5">
       <div className="flex items-center justify-between"><h1 className="text-2xl font-bold">Settings</h1><span className="pill bg-slate-100">Rules v{rs.version}</span></div>
@@ -115,6 +117,14 @@ export default async function Settings() {
           </Card>
           <div className="sticky bottom-4 flex justify-end"><button className="btn shadow-lg">Save → new version, re-score all</button></div>
         </form>
+      )}
+
+      {admin && live && (
+        <Card title="Database" right={<span className={`pill ${pending?.length ? "bg-amber-50 text-[var(--watch-text)]" : "bg-green-50 text-[var(--good)]"}`}>{pending == null ? "Unknown" : pending.length ? `${pending.length} update${pending.length > 1 ? "s" : ""} waiting` : "Up to date"}</span>}>
+          {pending?.length ? <ul className="mb-3 font-mono text-xs text-slate-600">{pending.map((n) => <li key={n}>{n}</li>)}</ul> : null}
+          <form action={updateDatabase}><button className="btn" disabled={!pending?.length}>Update database</button></form>
+          <div className="mt-2 text-xs text-slate-600">Also runs once a day automatically.</div>
+        </Card>
       )}
 
       {admin && (
