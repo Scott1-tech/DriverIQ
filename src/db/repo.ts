@@ -1,7 +1,7 @@
 import "server-only";
 import { createHash } from "node:crypto";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
-import type { CanonicalEvent, RawRecord } from "@/connectors/types";
+import type { CanonicalEvent, RawRecord } from "@/domain/pipeline-types";
 import { SB_SERVICE, SB_URL } from "@/lib/env";
 
 /** Server-only writer for connectors. Uses the service role (bypasses RLS) — never import in client code. */

@@ -310,11 +310,12 @@ export async function loadCodeLibrary(formData: FormData) {
   if (!live) throw new Error("Loading the library needs Supabase (live mode)");
   const file = formData.get("file");
   if (!(file instanceof File) || file.size > 5 * 1024 * 1024) throw new Error("CSV up to 5 MB");
-  const { parseAppendixA, activeLibrary, setActiveLibrary } = await import("@/domain/codes");
+  const { parseAppendixA } = await import("@/domain/codes");
+  const { currentLibrary, replaceLibrary } = await import("@/data/library");
   const codes = parseAppendixA(await file.text(), rulesOf(state).truckFaultCodes);
-  const version = activeLibrary().version + 1;
+  const version = currentLibrary().version + 1;
   await repo.saveLibrary(version, codes);
-  setActiveLibrary({ version, codes });
+  replaceLibrary({ version, codes });
   await repo.auditRow(user.id, null, `Code library v${version} loaded · ${codes.length} codes · all drivers re-scored`);
   refresh();
 }
@@ -325,10 +326,10 @@ export async function loadCrashTypes(formData: FormData) {
   if (!live) throw new Error("Needs Supabase (live mode)");
   const list = String(formData.get("list") ?? "").split(/\r?\n/).map((x) => x.replace(/^\d+[.)]\s*/, "").trim()).filter(Boolean);
   if (list.length < 5 || list.length > 40) throw new Error("Paste 5–40 crash types, one per line");
-  const { activeLibrary, setActiveLibrary } = await import("@/domain/codes");
-  const version = activeLibrary().version + 1;
+  const { currentLibrary, replaceLibrary } = await import("@/data/library");
+  const version = currentLibrary().version + 1;
   await repo.saveCrashTypes(version, list);
-  setActiveLibrary({ version, crashTypes: list });
+  replaceLibrary({ version, crashTypes: list });
   await repo.auditRow(user.id, null, `Crash type list v${version} loaded · ${list.length} types`);
   refresh();
 }

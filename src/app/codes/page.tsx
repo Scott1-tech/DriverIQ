@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { loadPageContext } from "@/data/session";
-import { activeLibrary, searchCodes } from "@/domain/codes";
+import { searchCodes } from "@/domain/codes";
+import { currentLibrary } from "@/data/library";
 import { monthKeys, monthOf, within } from "@/data/stats";
 import { createCoachingSheet } from "../actions";
 import { Card, Chip, Trend } from "@/components/ui";
@@ -14,7 +15,7 @@ export default async function Codes({ searchParams }: { searchParams: Promise<{ 
   const { model, state } = await loadPageContext();
   const viol = model.verified.filter((e) => e.type === "violation");
   const count = (c: string, days: number, offset = 0) => viol.filter((e) => e.code === c && !within(e, model.asOf, offset) && within(e, model.asOf, days + offset)).length;
-  const LIB = activeLibrary();
+  const LIB = currentLibrary();
   const list = searchCodes(LIB.codes, q).filter((c) => !cat || c.basic === cat);
   const sel = LIB.codes.find((c) => c.code === code);
   const selEv = sel ? viol.filter((e) => e.code === sel.code && within(e, model.asOf, 365)) : [];

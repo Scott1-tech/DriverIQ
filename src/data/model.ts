@@ -10,7 +10,8 @@ import type { AppState } from "./state";
 import { rulesOf } from "./state";
 
 const DAY = 86_400_000;
-const monthEnd = (k: number) => { const d = new Date(AS_OF); d.setUTCDate(1); d.setUTCMonth(d.getUTCMonth() - k + 1); d.setUTCDate(0); return k === 0 ? AS_OF : d.toISOString(); };
+/** End of the month k months before asOf (k = 0 → asOf itself). */
+const monthEnd = (asOf: string, k: number) => { const d = new Date(asOf); d.setUTCDate(1); d.setUTCMonth(d.getUTCMonth() - k + 1); d.setUTCDate(0); return k === 0 ? asOf : d.toISOString(); };
 
 export interface DriverView extends Driver {
   score: number | null; isNew: boolean; band: Band | null; tier: Tier | null; trend: number;
@@ -40,7 +41,6 @@ function applyDecisions(events: FleetEvent[], s: AppState): FleetEvent[] {
 }
 
 const cache = new Map<string, ReturnType<typeof compute>>();
-let AS_OF = SAMPLE_AS_OF;
 /**
  * The read model every screen uses. Key fields:
  * - `findings`: open + acknowledged only (what screens show); `allFindings`: every state.
@@ -57,7 +57,7 @@ export function getModel(s: AppState, user: User, ds: Dataset): FleetModel {
 }
 
 function compute(s: AppState, user: User, ds: Dataset) {
-  AS_OF = ds.source === "db" ? new Date().toISOString() : SAMPLE_AS_OF;
+  const AS_OF = ds.source === "db" ? new Date().toISOString() : SAMPLE_AS_OF; // per call, never shared
   const rs = rulesOf(s);
   if (rs.activeCompanies?.length) user = { ...user, memberships: user.memberships.filter((m) => rs.activeCompanies!.includes(m.company)) };
   const allEvents = applyDecisions(ds.events, s);
@@ -82,7 +82,7 @@ function compute(s: AppState, user: User, ds: Dataset) {
       return scoreDriver({ hireDate: d.hireDate, loadCount: Math.round(d.loads * frac), miles: Math.round(d.miles * frac) }, evs, rs, { asOf, fleetHarshPer1k });
     };
     const result = scoreAt(AS_OF);
-    const monthly = Array.from({ length: 12 }, (_, i) => { const at = monthEnd(11 - i); return { at, score: Date.parse(at) < Date.parse(d.hireDate) ? null : scoreAt(at).total }; });
+    const monthly = Array.from({ length: 12 }, (_, i) => { const at = monthEnd(AS_OF, 11 - i); return { at, score: Date.parse(at) < Date.parse(d.hireDate) ? null : scoreAt(at).total }; });
     const prev = scoreAt(new Date(Date.parse(AS_OF) - 30 * DAY).toISOString()).total;
     const v = (t: string) => evs.filter((e) => e.type === t && e.status === "verified");
     const viol = v("violation"), acc = v("accident"), loads = v("load");
@@ -115,7 +115,7 @@ function compute(s: AppState, user: User, ds: Dataset) {
   const allFindings = store.all();
   const findings = allFindings.filter((f) => f.state === "open" || f.state === "acknowledged");
 
-  const alerts = buildAlerts(views, verified, findings.filter((f) => f.state === "open"), units.map((u) => u.id));
+  const alerts = buildAlerts(AS_OF, views, verified, findings.filter((f) => f.state === "open"), units.map((u) => u.id));
   const unitLedger = verified.flatMap((e) => evaluateEvent(e, rs, { asOf: AS_OF }).filter((l) => l.target === "unit").map((l) => ({ ...l, unitId: e.unitId!, event: e })));
   return {
     /** Every pattern finding in every state (open, acknowledged, snoozed, resolved, dismissed). */
@@ -126,7 +126,7 @@ function compute(s: AppState, user: User, ds: Dataset) {
     asOf: AS_OF, source: ds.source, workOrders: ds.workOrders, notes: ds.notes, homeTrips: ds.homeTrips.filter((h) => drivers.some((d) => d.id === h.driverId)), rs, events, verified, drivers: views, units, findings, alerts: alerts.filter((a) => !s.done.includes(a.id)), doneCount: alerts.filter((a) => s.done.includes(a.id)).length, unitLedger, csa, fleetRates };
 }
 
-function buildAlerts(views: DriverView[], verified: FleetEvent[], findings: Finding[], unitIds: string[]): Alert[] {
+function buildAlerts(AS_OF: string, views: DriverView[], verified: FleetEvent[], findings: Finding[], unitIds: string[]): Alert[] {
   const out: Alert[] = [];
   const dv = new Map(views.map((v) => [v.id, v]));
   const recent = (e: FleetEvent, days: number) => Date.parse(AS_OF) - Date.parse(e.occurredAt) < days * DAY;
@@ -175,4 +175,4 @@ function buildAlerts(views: DriverView[], verified: FleetEvent[], findings: Find
   return out.sort((a, b) => (a.urgency === b.urgency ? b.at.localeCompare(a.at) : a.urgency === "act_now" ? -1 : 1));
 }
 
-export { AS_OF, CATEGORIES };
+export { CATEGORIES };

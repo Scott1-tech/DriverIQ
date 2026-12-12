@@ -1,9 +1,6 @@
-import type { CompanyId, FleetEvent } from "@/domain/types";
-export type SourceId = "samsara" | "datatruck" | "fmcsa" | "sambasafety" | "claims_sheet" | "documents";
-export interface RawRecord { source: SourceId; externalId: string; companyId: CompanyId; payload: unknown; fetchedAt: string }
-export interface SyncContext { companyId: CompanyId; cursor?: string; since?: string; fetch?: typeof fetch; saveCursor?: (c: string) => Promise<void> }
-export type CanonicalEvent = Omit<FleetEvent, "id" | "status"> & { status?: FleetEvent["status"] };
-export interface ConnectorHealth { ok: boolean; configured: boolean; detail: string; checkedAt: string }
+import type { CanonicalEvent, ConnectorHealth, RawRecord, SourceId, SyncContext } from "@/domain/pipeline-types";
+export type { CanonicalEvent, ConnectorHealth, RawRecord, SourceId, SyncContext };
+export const now = () => new Date().toISOString();
 export interface Connector {
   source: SourceId;
   /** True when the keys this source needs are present. */
@@ -18,4 +15,3 @@ export interface Connector {
   health(): Promise<ConnectorHealth>;
 }
 export class WebhookSignatureError extends Error {}
-export const now = () => new Date().toISOString();

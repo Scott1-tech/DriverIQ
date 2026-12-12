@@ -1,0 +1,1 @@
+export const BASIC_COLOR: Record<string, string> = { "Unsafe Driving": "#dc2626", "Hours of Service": "#f59e0b", "Vehicle Maintenance": "#2563eb", "Driver Fitness": "#7c3aed", "Drugs/Alcohol": "#111827" };

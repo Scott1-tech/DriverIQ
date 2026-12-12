@@ -2,7 +2,6 @@
 export interface CodeEntry { code: string; description: string; basic: "Unsafe Driving" | "Hours of Service" | "Driver Fitness" | "Drugs/Alcohol" | "Vehicle Maintenance" | "Hazmat" | "Crash"; severity: number; oos: boolean; on: "driver" | "truck"; meaning: string; tips: [string, string, string] }
 export const normalizeCode = (s: string) => s.toLowerCase().replace(/[\s.\-()[\]]/g, "");
 export function searchCodes(lib: CodeEntry[], q: string): CodeEntry[] {
-  lib = lib === CODE_LIBRARY_V1 ? ACTIVE.codes : lib;
   const n = normalizeCode(q);
   if (!n) return lib;
   const words = q.toLowerCase().split(/\s+/).filter(Boolean);
@@ -37,11 +36,22 @@ export const CRASH_TYPES_V1 = [
   "Struck by a vehicle running a red light or stop sign", "Struck by an unattended rolling vehicle", "Struck by a vehicle fleeing police", "Other: struck by another motorist",
 ] as const;
 
-/** Active library (versioned). The server replaces it when an admin loads FMCSA Appendix A. */
-let ACTIVE: { version: number; codes: CodeEntry[]; crashTypes: string[] } = { version: 1, codes: CODE_LIBRARY_V1, crashTypes: [...CRASH_TYPES_V1] };
-export const activeLibrary = () => ACTIVE;
-export function setActiveLibrary(v: { version: number; codes?: CodeEntry[]; crashTypes?: string[] }) {
-  ACTIVE = { version: v.version, codes: v.codes?.length ? v.codes : ACTIVE.codes, crashTypes: v.crashTypes?.length ? v.crashTypes : ACTIVE.crashTypes };
+/** A versioned code library + crash-type list. Pure data: callers pass it in (no module state). */
+export interface CodeLibrary { version: number; codes: CodeEntry[]; crashTypes: string[] }
+export const BUILT_IN_LIBRARY: CodeLibrary = { version: 1, codes: CODE_LIBRARY_V1, crashTypes: [...CRASH_TYPES_V1] };
+export const findCode = (library: CodeLibrary, code?: string) => library.codes.find((c) => c.code === code);
+
+export const BASICS = ["Unsafe Driving", "Hours of Service", "Vehicle Maintenance", "Driver Fitness", "Drugs/Alcohol"] as const;
+/** CSA category of a code: library first, else by CFR part. */
+export function basicOf(code: string | undefined, library: CodeLibrary): string {
+  const known = findCode(library, code)?.basic;
+  if (known) return known;
+  const c = code ?? "";
+  if (/^(382|392\.4|392\.5)/.test(c)) return "Drugs/Alcohol";
+  if (/^395/.test(c)) return "Hours of Service";
+  if (/^391/.test(c)) return "Driver Fitness";
+  if (/^(393|396)/.test(c)) return "Vehicle Maintenance";
+  return "Unsafe Driving";
 }
 
 const BASIC_NAMES: [RegExp, CodeEntry["basic"]][] = [[/unsafe/i, "Unsafe Driving"], [/hours|hos/i, "Hours of Service"], [/fitness/i, "Driver Fitness"], [/drug|alcohol|controlled/i, "Drugs/Alcohol"], [/maint/i, "Vehicle Maintenance"], [/haz|hm/i, "Hazmat"], [/crash/i, "Crash"]];

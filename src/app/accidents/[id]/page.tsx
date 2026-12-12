@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { loadPageContext } from "@/data/session";
-import { activeLibrary } from "@/domain/codes";
+import { currentLibrary } from "@/data/library";
 import { reviewAccident } from "../../actions";
 import { Card, Tile } from "@/components/ui";
 
@@ -32,8 +32,8 @@ export default async function AccidentReview({ params }: { params: Promise<{ id:
       </div>
       {canDecide ? (
         <form action={reviewAccident.bind(null, { eventId: e.id })} className="space-y-5">
-          <Card title="FMCSA crash type" right={<span className="text-xs text-slate-500">Crash Preventability Program · v{activeLibrary().version}</span>}>
-            <select name="crash_type" defaultValue={e.attributes.crashType ?? ""} className="input"><option value="">None of these fit</option>{activeLibrary().crashTypes.map((t, i) => <option key={t} value={t}>{i + 1}. {t}</option>)}</select>
+          <Card title="FMCSA crash type" right={<span className="text-xs text-slate-500">Crash Preventability Program · v{currentLibrary().version}</span>}>
+            <select name="crash_type" defaultValue={e.attributes.crashType ?? ""} className="input"><option value="">None of these fit</option>{currentLibrary().crashTypes.map((t, i) => <option key={t} value={t}>{i + 1}. {t}</option>)}</select>
             <div className="mt-2 text-xs text-slate-500">The app never decides. A person records the decision.</div>
           </Card>
           <Card title="Evidence">

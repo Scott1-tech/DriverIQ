@@ -43,9 +43,9 @@ async function refreshLibrary() {
   try {
     const { isDbConfigured, latestLibrary } = await import("@/db/repo");
     if (!isDbConfigured()) return;
-    const { setActiveLibrary } = await import("@/domain/codes");
+    const { replaceLibrary } = await import("./library");
     const lib = await latestLibrary();
-    setActiveLibrary({ version: lib.version, crashTypes: lib.crash.map((c) => c.label),
+    replaceLibrary({ version: lib.version, crashTypes: lib.crash.map((c) => c.label),
       codes: lib.codes.map((c) => ({ code: c.code, description: c.description, basic: c.basic, severity: c.severity, oos: c.oos, on: c.counts_on, meaning: c.meaning ?? c.description, tips: (c.tips ?? ["", "", ""]) as [string, string, string] })) });
   } catch { /* keep the built-in library */ }
 }

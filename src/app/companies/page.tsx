@@ -5,12 +5,13 @@ import { CsaPanel } from "@/components/CsaPanel";
 import { StateMap } from "@/components/StateMap";
 import { MapView } from "@/components/MapView";
 import { placePin, type Pin } from "@/components/geo";
-import { libEntry, scorecard, severity, monthKeys, monthOf } from "@/data/stats";
-import { basicOf, BASICS, BASIC_COLOR } from "@/lib/basic";
+import { basicOf, BASICS, libEntry, scorecard, severity, monthKeys, monthOf } from "@/data/stats";
+import { BASIC_COLOR } from "@/components/basicColors";
 import { csaPoints } from "@/domain/csa";
 import { isTruckFault } from "@/domain/scoring";
 import { explainMove, whyText } from "@/domain/monthly";
 import { liveCsa } from "@/data/live";
+import { companyIssues } from "@/domain/companyIssues";
 import { CSA_THRESHOLDS } from "@/data/seed";
 import { CARRIERS } from "@/domain/companies";
 import { carrierSnapshot } from "@/connectors/fmcsa";
@@ -60,19 +61,10 @@ export default async function Companies({ searchParams }: { searchParams: Promis
   const csaRows = Object.keys(CSA_THRESHOLDS).map((b) => { const r = (live ?? model.csa).find((x) => x.company === co && x.basic === b); return { basic: b, percentile: r?.percentile ?? null, threshold: r?.threshold ?? CSA_THRESHOLDS[b] }; });
 
   const snap = await carrierSnapshot(co);
-  // Issues
-  type Issue = { u: "act_now" | "this_week"; title: string; reason: string; big: string; change: string; action: string; href: string };
-  const issues: Issue[] = [];
-  for (const r of csaRows) if (r.percentile != null && r.percentile >= r.threshold - 5)
-    issues.push({ u: r.percentile >= r.threshold ? "act_now" : "this_week", title: `${r.basic} ${r.percentile >= r.threshold ? "over" : "near"} the alert line`, reason: `${r.percentile}% vs ${r.threshold}% threshold`, big: `${r.percentile}%`, change: "", action: "Safety plan", href: q({ basic: r.basic }) + "#csa" });
-  if (act) issues.push({ u: "act_now", title: `${act} driver${act > 1 ? "s" : ""} in Act`, reason: "Review meeting needed", big: `${act}`, change: `${act - actPrev >= 0 ? "+" : ""}${act - actPrev} vs last month`, action: "Book reviews", href: `/drivers?co=${co}&band=act` });
-  const sp15 = (from: number, to: number) => ev.filter((e) => e.type === "safety_event" && e.attributes.behavior === "speeding" && (e.attributes.mphOver ?? 0) >= 15 && ago(e, from, to)).length;
-  if (sp15(0, 30) > sp15(30, 60) && sp15(0, 30) >= 3) issues.push({ u: "this_week", title: "Speeding 15+ is rising", reason: `${sp15(0, 30)} events in 30 days`, big: `${sp15(0, 30)}`, change: `${pct(sp15(0, 30), sp15(30, 60))}% vs prior`, action: "Coach drivers", href: `/drivers?co=${co}` });
+  // Issues: rules live in domain/companyIssues.ts (tested)
   const ot = onTimeM(months[5]);
-  if (ot < 95) issues.push({ u: "this_week", title: "On-time is below target", reason: `${ot}% vs 95% target`, big: `${ot}%`, change: `${(ot - onTimeM(months[4])).toFixed(1)} vs last month`, action: "See late loads", href: `/review?tab=late` });
-  const pend = ev.filter((e) => e.type === "accident" && (!e.attributes.fault || e.attributes.fault === "pending")).length;
-  if (pend) issues.push({ u: "this_week", title: "Accidents waiting for a fault decision", reason: "Pending accidents count for nothing yet", big: `${pend}`, change: "", action: "Review", href: "/review?tab=fault" });
-  issues.sort((a, b) => (a.u === b.u ? 0 : a.u === "act_now" ? -1 : 1));
+  const issues = companyIssues({ company: co, asOf, csa: csaRows, driversInAct: act, driversInActLastMonth: actPrev, events: ev, onTimeThisMonth: ot, onTimeLastMonth: onTimeM(months[4]) })
+    .map((x) => ({ ...x, u: x.urgency }));
 
   // Map period
   const period = PERIODS.find((p) => p[0] === sp.p) ?? PERIODS[2];

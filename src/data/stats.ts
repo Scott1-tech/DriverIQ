@@ -4,13 +4,16 @@ import { driverTypes, type DriverType } from "@/domain/driverTypes";
 import { isTruckFault } from "@/domain/scoring";
 import { codeGroup } from "@/domain/patterns";
 import type { CompanyId, FleetEvent } from "@/domain/types";
-import { activeLibrary } from "@/domain/codes";
+import { basicOf as basicOfIn, findCode } from "@/domain/codes";
+import { currentLibrary } from "./library";
 import type { FleetModel } from "./model";
 
 type Model = FleetModel;
 const DAY = 86_400_000;
 export const within = (e: { occurredAt: string }, asOf: string, days: number) => { const t = Date.parse(asOf) - Date.parse(e.occurredAt); return t >= 0 && t < days * DAY; };
-export const libEntry = (code?: string) => activeLibrary().codes.find((c) => c.code === code);
+export const libEntry = (code?: string) => findCode(currentLibrary(), code);
+export const basicOf = (code?: string) => basicOfIn(code, currentLibrary());
+export { BASICS } from "@/domain/codes";
 export const severity = (e: FleetEvent) => e.attributes.severity ?? libEntry(e.code)?.severity ?? 1;
 export const severityBand = (s: number) => (s >= 7 ? "severe" : s >= 4 ? "moderate" : "minor") as "severe" | "moderate" | "minor";
 const counted = (e: FleetEvent) => e.status === "verified" && e.attributes.dispute !== "won";
