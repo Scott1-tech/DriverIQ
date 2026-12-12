@@ -9,7 +9,7 @@ import { serviceDb } from "@/db/repo";
 import type { AlertLike } from "@/domain/notify";
 
 export const SYSTEM_USER: User = { id: "system", name: "system", memberships: COMPANIES.map((company) => ({ company, role: "admin" as const })) };
-export const authorizedCron = (req: Request) => !!process.env.CRON_SECRET && req.headers.get("authorization") === `Bearer ${process.env.CRON_SECRET}`;
+export { isAuthorizedCron as authorizedCron } from "@/lib/secrets";
 
 /** Recompute alerts from verified data, upsert into `alerts`, return open ones with DB timestamps. */
 export async function refreshAlerts(): Promise<AlertLike[]> {

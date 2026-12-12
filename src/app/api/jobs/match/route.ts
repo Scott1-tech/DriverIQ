@@ -2,7 +2,7 @@ import { resolveEvent } from "@/domain/pipeline";
 import { isDbConfigured, serviceDb } from "@/db/repo";
 
 export const maxDuration = 300;
-const authorized = (req: Request) => !!process.env.CRON_SECRET && req.headers.get("authorization") === `Bearer ${process.env.CRON_SECRET}`;
+import { isAuthorizedCron as authorized } from "@/lib/secrets";
 
 /** Matches unmatched events to drivers/trucks. ≥0.95 auto-verifies; 0.70–0.94 → review queue; lower stays unmatched. */
 export async function GET(req: Request) {

@@ -1,3 +1,4 @@
+import { isAuthorizedCron } from "@/lib/secrets";
 import { CONNECTORS } from "@/connectors";
 import { COMPANIES } from "@/domain/types";
 import type { SourceId } from "@/connectors/types";
@@ -7,7 +8,7 @@ export const maxDuration = 300;
 
 /** Scheduled pull: fetch → store raw → normalize (failures quarantined) → store events (unmatched until matched). */
 export async function GET(req: Request, { params }: { params: Promise<{ source: string }> }) {
-  if (!process.env.CRON_SECRET || req.headers.get("authorization") !== `Bearer ${process.env.CRON_SECRET}`) return new Response("Unauthorized", { status: 401 });
+  if (!isAuthorizedCron(req)) return new Response("Unauthorized", { status: 401 });
   const { source } = await params;
   const c = CONNECTORS[source as SourceId];
   if (!c) return Response.json({ error: "unknown source" }, { status: 404 });

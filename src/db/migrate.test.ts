@@ -1,6 +1,8 @@
 /** Runs only when DIQ_TEST_PG points at a throwaway Postgres with Supabase stubs (see docs). */
 import { describe, expect, it } from "vitest";
 import postgres from "postgres";
+import { readFileSync } from "node:fs";
+const STUB = process.env.DIQ_TEST_STUB_SQL ?? readFileSync(new URL("../../supabase/tests/supabase-stub.sql", import.meta.url), "utf8");
 import { applyPendingMigrations } from "./migrate";
 import { MIGRATIONS } from "./migrations.generated";
 
@@ -12,7 +14,7 @@ describe.skipIf(!url)("migration runner (real Postgres)", () => {
   async function freshDb(name: string) {
     const a = admin(); await a.unsafe(`drop database if exists ${name} with (force)`); await a.unsafe(`create database ${name}`); await a.end();
     const db = postgres(url!.replace(/\/[^/]*$/, `/${name}`), { max: 1, onnotice: () => {} });
-    await db.unsafe(process.env.DIQ_TEST_STUB_SQL ?? "");
+    await db.unsafe(STUB);
     return db;
   }
   it("empty database: applies every file, then nothing on the second run", async () => {

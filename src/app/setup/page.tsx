@@ -8,6 +8,10 @@ export const dynamic = "force-dynamic";
 async function runSetup(fd: FormData) {
   "use server";
   const { bootstrap } = await import("@/db/bootstrap");
+  const { safeEqual } = await import("@/lib/secrets");
+  const code = String(fd.get("code") ?? "");
+  // Anyone can reach /setup until the first admin exists, so it needs a secret only the Vercel owner knows.
+  if (!process.env.CRON_SECRET || !safeEqual(code, process.env.CRON_SECRET)) redirect(`/setup?e=${encodeURIComponent("Wrong setup code. Use the CRON_SECRET value from Vercel → Settings → Environment Variables.")}`);
   const email = z.string().email().parse(String(fd.get("email") ?? "").trim());
   const password = z.string().min(10, "Password: at least 10 characters").parse(fd.get("password"));
   try { await bootstrap(email, password); } catch (e) { redirect(`/setup?e=${encodeURIComponent((e as Error).message)}`); }
@@ -19,7 +23,7 @@ async function runSetup(fd: FormData) {
 export default async function Setup({ searchParams }: { searchParams: Promise<{ e?: string }> }) {
   const { e } = await searchParams;
   const { isBootstrapConfigured, setupState } = await import("@/db/bootstrap");
-  const missing = [!isAuthConfigured() && "Supabase URL / publishable key", !isDbConfigured() && "Supabase secret (service role) key", !isBootstrapConfigured() && "POSTGRES_URL"].filter(Boolean);
+  const missing = [!isAuthConfigured() && "Supabase URL / publishable key", !isDbConfigured() && "Supabase secret (service role) key", !isBootstrapConfigured() && "POSTGRES_URL", !process.env.CRON_SECRET && "CRON_SECRET (used as the setup code)"].filter(Boolean);
   let done = false, err = e;
   if (!missing.length) { try { done = (await setupState()).hasAdmin; } catch (x) { err = (x as Error).message; } }
   if (done) redirect("/login");
@@ -30,6 +34,7 @@ export default async function Setup({ searchParams }: { searchParams: Promise<{ 
         <p className="text-sm text-slate-600">Creates the database and your admin account for all 5 companies. Works once.</p>
         {missing.length > 0 && <div className="rounded-lg bg-amber-50 p-2 text-sm text-amber-900">Missing in Vercel: {missing.join(", ")}</div>}
         {err && <div className="rounded-lg bg-red-50 p-2 text-sm text-[var(--act)]">{err}</div>}
+        <input name="code" type="password" required placeholder="Setup code (your CRON_SECRET)" className="input" autoComplete="off" />
         <input name="email" type="email" required placeholder="Your email" className="input" autoComplete="email" />
         <input name="password" type="password" required minLength={10} placeholder="New password (10+ characters)" className="input" autoComplete="new-password" />
         <button className="btn w-full" disabled={missing.length > 0}>Set up DriverIQ</button>

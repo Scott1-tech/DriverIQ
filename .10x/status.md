@@ -12,4 +12,5 @@ Blockers (external): FMCSA key, DataTruck answers/token, Samsara token, SambaSaf
 - Design critique fixes (phone overflow on 5 pages + alert cards, Today strip, one alert count, grouped alerts, Lucide icons, contrast) — 8d7d38f
 - Clean-architecture fixes CA-001 (cycle), CA-003 (companyIssues tested), CA-004 (no shared state in domain), CA-005 (pipeline types in domain); ADR-001, ADR-002
 - Migration runner (db/migrate.ts) + Settings button + daily job; tested on PG16 (fresh, baseline, broken)
-Next: CI; security review; CA-006/007 optional.
+- Security review (S-1..S-6) + fixes; RLS tests on real Postgres; CI workflow
+Next: user rotates leaked keys; CA-006/007 optional; e2e suite.

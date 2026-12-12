@@ -96,7 +96,7 @@ The 30-minute and hourly schedules need **Vercel Pro**, because Hobby runs sched
 ## 8. Database (Supabase)
 
 1. Create a project at supabase.com (Pro plan, so point-in-time recovery is available).
-2. Easiest: open `/setup` on the app. It creates every table and your admin account. (Or paste `supabase/setup.sql` into the SQL Editor of an **empty** database.)
+2. Easiest: open `/setup` on the app and enter your **setup code** (the `CRON_SECRET` value you set in Vercel), your email and a password. It creates every table and your admin account. (Or paste `supabase/setup.sql` into the SQL Editor of an **empty** database.)
 3. Copy these from Project Settings → API into Vercel:
    - `SUPABASE_URL`
    - `SUPABASE_SERVICE_ROLE_KEY`: secret, used by the server only
