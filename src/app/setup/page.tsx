@@ -20,13 +20,40 @@ async function runSetup(fd: FormData) {
   redirect("/");
 }
 
-export default async function Setup({ searchParams }: { searchParams: Promise<{ e?: string }> }) {
-  const { e } = await searchParams;
+async function resetPassword(fd: FormData) {
+  "use server";
+  const { resetAdminPassword } = await import("@/db/bootstrap");
+  const { safeEqual } = await import("@/lib/secrets");
+  const code = String(fd.get("code") ?? "");
+  if (!process.env.CRON_SECRET || !safeEqual(code, process.env.CRON_SECRET)) redirect(`/setup?reset=1&e=${encodeURIComponent("Wrong setup code.")}`);
+  const email = z.string().email().parse(String(fd.get("email") ?? "").trim());
+  const password = z.string().min(10, "Password: at least 10 characters").parse(fd.get("password"));
+  try { await resetAdminPassword(email, password); } catch (e) { redirect(`/setup?reset=1&e=${encodeURIComponent((e as Error).message)}`); }
+  const sb = await userClient();
+  await sb.auth.signInWithPassword({ email, password });
+  redirect("/");
+}
+
+export default async function Setup({ searchParams }: { searchParams: Promise<{ e?: string; reset?: string }> }) {
+  const { e, reset } = await searchParams;
   const { isBootstrapConfigured, setupState } = await import("@/db/bootstrap");
   const missing = [!isAuthConfigured() && "Supabase URL / publishable key", !isDbConfigured() && "Supabase secret (service role) key", !isBootstrapConfigured() && "POSTGRES_URL", !process.env.CRON_SECRET && "CRON_SECRET (used as the setup code)"].filter(Boolean);
   let done = false, err = e;
   if (!missing.length) { try { done = (await setupState()).hasAdmin; } catch (x) { err = (x as Error).message; } }
-  if (done) redirect("/login");
+  if (done || reset) return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-[var(--navy)] p-4">
+      <form action={resetPassword} className="card w-full max-w-sm space-y-4 p-6">
+        <div className="text-2xl font-extrabold">Driver<span className="text-sky-600">IQ</span> · reset password</div>
+        <p className="text-sm text-slate-600">Setup is already done. Set a new password for the admin account.</p>
+        {err && <div className="rounded-lg bg-red-50 p-2 text-sm text-[var(--act)]">{err}</div>}
+        <input name="code" type="password" required placeholder="Setup code (your CRON_SECRET)" className="input" autoComplete="off" />
+        <input name="email" type="email" required placeholder="Admin email" className="input" autoComplete="email" />
+        <input name="password" type="password" required minLength={10} placeholder="New password (10+ characters)" className="input" autoComplete="new-password" />
+        <button className="btn w-full">Set new password</button>
+        <a href="/login" className="block text-center text-xs text-slate-600">Back to sign in</a>
+      </form>
+    </div>
+  );
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-[var(--navy)] p-4">
       <form action={runSetup} className="card w-full max-w-sm space-y-4 p-6">

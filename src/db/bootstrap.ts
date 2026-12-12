@@ -54,3 +54,17 @@ export async function pendingMigrations(): Promise<string[]> {
     return (await readMigrations()).map((f) => f.name).filter((n) => !done.has(n));
   } finally { await sql.end(); }
 }
+
+/** Setup-code protected password reset for an EXISTING admin (the owner lost or never knew the password). */
+export async function resetAdminPassword(email: string, password: string): Promise<void> {
+  const sql = postgres(pgUrl()!, { ssl: "require", max: 1, prepare: false, onnotice: () => {} });
+  let userId: string | undefined;
+  try {
+    const rows = await sql`select u.id from auth.users u where lower(u.email) = lower(${email})
+      and exists (select 1 from public.memberships m where m.user_id = u.id and m.role = 'admin') limit 1`;
+    userId = rows[0]?.id;
+  } finally { await sql.end(); }
+  if (!userId) throw new Error("No admin account with that email.");
+  const { error } = await serviceDb().auth.admin.updateUserById(userId, { password, email_confirm: true });
+  if (error) throw error;
+}
