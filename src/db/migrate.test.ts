@@ -1,10 +1,11 @@
 /** Runs only when DIQ_TEST_PG points at a throwaway Postgres with Supabase stubs (see docs). */
 import { describe, expect, it } from "vitest";
 import postgres from "postgres";
-import { applyPendingMigrations, readMigrations } from "./migrate";
+import { applyPendingMigrations } from "./migrate";
+import { MIGRATIONS } from "./migrations.generated";
 
 const url = process.env.DIQ_TEST_PG;
-const files = readMigrations(new URL("../../supabase/migrations", import.meta.url).pathname);
+const files = MIGRATIONS;
 
 describe.skipIf(!url)("migration runner (real Postgres)", () => {
   const admin = () => postgres(url!, { max: 1, onnotice: () => {} });

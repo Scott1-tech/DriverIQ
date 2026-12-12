@@ -43,7 +43,7 @@ export async function bootstrap(email: string, password: string): Promise<void> 
 /** Apply any migration files the database hasn't run yet (safe to call any time). */
 export async function migrateDatabase(): Promise<MigrationResult> {
   const sql = postgres(pgUrl()!, { ssl: "require", max: 1, prepare: false, onnotice: () => {} });
-  try { return await applyPendingMigrations(sql, readMigrations()); } finally { await sql.end(); }
+  try { return await applyPendingMigrations(sql, await readMigrations()); } finally { await sql.end(); }
 }
 /** Names of migration files not yet recorded (for the Settings screen). */
 export async function pendingMigrations(): Promise<string[]> {
@@ -51,6 +51,6 @@ export async function pendingMigrations(): Promise<string[]> {
   try {
     const [{ ok }] = await sql`select to_regclass('public.schema_migrations') is not null as ok`;
     const done = ok ? new Set((await sql`select name from public.schema_migrations`).map((r) => r.name as string)) : new Set<string>();
-    return readMigrations().map((f) => f.name).filter((n) => !done.has(n));
+    return (await readMigrations()).map((f) => f.name).filter((n) => !done.has(n));
   } finally { await sql.end(); }
 }

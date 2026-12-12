@@ -6,8 +6,6 @@
  * The first time the runner sees such a database it tries each file; a file failing ONLY because its objects
  * already exist is recorded as "baseline" (already applied). Any other error stops the run.
  */
-import { readdirSync, readFileSync } from "node:fs";
-import path from "node:path";
 import type postgres from "postgres";
 
 export interface MigrationFile { name: string; sql: string }
@@ -16,8 +14,9 @@ export interface MigrationResult { applied: string[]; baselined: string[]; alrea
 /** Postgres "already exists" error codes: duplicate table/object/column/schema/function, and seed rows. */
 const ALREADY_EXISTS = new Set(["42P07", "42710", "42701", "42P06", "42723", "23505"]);
 
-export function readMigrations(dir = path.join(process.cwd(), "supabase", "migrations")): MigrationFile[] {
-  return readdirSync(dir).filter((f) => f.endsWith(".sql")).sort().map((name) => ({ name, sql: readFileSync(path.join(dir, name), "utf8") }));
+/** Migration files, bundled at build time (see scripts/bundle-migrations.mjs). */
+export async function readMigrations(): Promise<MigrationFile[]> {
+  return (await import("./migrations.generated")).MIGRATIONS;
 }
 
 export async function applyPendingMigrations(sql: postgres.Sql, files: MigrationFile[]): Promise<MigrationResult> {
