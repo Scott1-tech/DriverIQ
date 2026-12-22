@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { questions } from "./explain";
+import { companyRecords, questions } from "./explain";
 import type { FleetEvent } from "./types";
 import { cleanTruckNumber, learnVins } from "./trucks";
 
@@ -22,5 +22,12 @@ describe("questions", () => {
   it("asks once per inspection and once per other record", () => {
     const e = (id: string, externalRef: string, companyId = "PTG") => ({ id, externalRef, companyId, source: "fmcsa", type: "violation", status: "unmatched", occurredAt: "2026-01-01", attributes: {} }) as FleetEvent;
     expect(questions([e("1", "A"), e("2", "A"), e("3", "B"), e("4", "A", "OSY")]).map((q) => q.map((x) => x.id))).toEqual([["1", "2"], ["3"], ["4"]]);
+  });
+});
+describe("companyRecords", () => {
+  const e = (id: string, status: string, source = "fmcsa", type = "violation") => ({ id, status, source, type, driverId: "guess", companyId: "PTG", externalRef: id, occurredAt: "2026-01-01", attributes: {} }) as FleetEvent;
+  it("counts waiting FMCSA records for the company without a driver, and nothing else that waits", () => {
+    const r = companyRecords([e("ok", "verified"), e("w", "unmatched"), e("g", "needs_review", "fmcsa", "inspection"), e("x", "voided"), e("load", "unmatched", "datatruck", "load")]);
+    expect(r.map((x) => [x.id, x.driverId])).toEqual([["ok", "guess"], ["w", undefined], ["g", undefined]]);
   });
 });

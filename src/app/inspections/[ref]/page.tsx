@@ -15,7 +15,7 @@ export default async function Inspection({ params }: { params: Promise<{ ref: st
   if (!evs.length) notFound();
   const insp = evs.find((e) => e.type === "inspection") ?? evs[0];
   const viol = evs.filter((e) => e.type === "violation");
-  const d = model.driver(insp.driverId);
+  const d = insp.status === "verified" ? model.driver(insp.driverId) : undefined; // a guess is not shown as the driver
   const pts = (e: (typeof viol)[number]) => ({ severity: severity(e), oos: !!e.attributes.oos, occurredAt: e.occurredAt });
   const ours = (e: (typeof viol)[number]) => evaluateEvent(e, model.rs, { asOf: model.asOf }).filter((l) => l.counted && l.target === "driver").reduce((s, l) => s + l.points, 0);
   const chart = countdown(viol.filter((e) => e.attributes.dispute !== "won").map(pts), model.asOf, 24);

@@ -39,7 +39,7 @@ export default async function Companies({ searchParams }: { searchParams: Promis
   const asOf = model.asOf, rs = model.rs;
   const q = (p: Record<string, string | undefined>) => `/companies?${new URLSearchParams(Object.entries({ c: co, p: sp.p, st: sp.st, m: sp.m, basic: sp.basic, ...p }).filter(([, v]) => v) as [string, string][])}`;
   const drivers = model.drivers.filter((d) => d.companyId === co);
-  const ev = model.verified.filter((e) => e.companyId === co);
+  const ev = model.companyRecords.filter((e) => e.companyId === co);
   const unsorted = questions(model.waiting.filter((e) => e.companyId === co && openDecision(e)?.tab === "match"));
   const name = (id?: string) => model.driver(id)?.name ?? "Unmatched";
   const ago = (e: { occurredAt: string }, from: number, to: number) => { const t = (Date.parse(asOf) - Date.parse(e.occurredAt)) / DAY; return t >= from && t < to; };
@@ -144,7 +144,7 @@ export default async function Companies({ searchParams }: { searchParams: Promis
       </div>
 
       {unsorted.length > 0 && <Link href={`/review?tab=match&co=${co}`} className="block rounded-xl bg-amber-50 px-4 py-3 text-sm text-[var(--watch-text)] hover:underline">
-        <b>{unsorted.length} inspection{unsorted.length > 1 ? "s" : ""} not in these numbers yet.</b> We don&apos;t know who was driving. {model.drivers.some((d) => d.companyId === co) ? "Choose the driver in Review." : "Upload your driver list with truck numbers first, then most can match by themselves."}
+        <b>{unsorted.length} inspection{unsorted.length > 1 ? "s" : ""} {" "}still need a driver.</b> They count for {co} below, but not in any driver&apos;s score. {model.drivers.some((d) => d.companyId === co) ? "Choose the driver in Review." : "Upload your driver list with truck numbers first, then most can match by themselves."}
       </Link>}
       <section className="card border-l-4 border-[var(--act)] p-4 sm:p-5">
         <h2 className="mb-3 text-sm font-semibold">{issues.length} issues · {issues.filter((i) => i.u === "act_now").length} act now</h2>
@@ -155,7 +155,7 @@ export default async function Companies({ searchParams }: { searchParams: Promis
             <div className="text-right"><div className="num text-xl font-extrabold">{i.big}</div>{i.change && <div className="text-xs text-slate-500">{i.change}</div>}</div>
             <Link href={i.href} className="btn">{i.action}</Link>
           </li>
-        ))}{!issues.length && <li className="py-3 text-sm text-[var(--good)]">{unsorted.length ? "No issues in the numbers counted so far" : "✓ No issues"}</li>}</ul>
+        ))}{!issues.length && <li className="py-3 text-sm text-[var(--good)]">✓ No issues</li>}</ul>
       </section>
 
       <div className="grid grid-cols-2 gap-3 md:grid-cols-6">
@@ -172,7 +172,7 @@ export default async function Companies({ searchParams }: { searchParams: Promis
           <tr><td>Status</td><td className="text-right">{snap?.status ?? "–"}</td><td className="text-right">{snap?.legalName ?? CARRIERS[co].legalName}</td><td /></tr>
           <tr><td>Drivers</td><td className="num text-right">{snap?.drivers ?? "–"}</td><td className="num text-right">{drivers.length}</td><td /></tr>
           <tr><td>Power units</td><td className="num text-right">{snap?.powerUnits ?? "–"}</td><td className="num text-right">{model.units.filter((u) => u.companyId === co).length}</td><td /></tr>
-          <tr><td>Driver OOS rate</td><td className="num text-right">{snap?.driverOos != null ? `${snap.driverOos}%` : "–"}</td><td className="num text-right">{(() => { const i = insp((e) => ago(e, 0, 730)).length; const o = viol((e) => ago(e, 0, 730)).filter((e) => e.attributes.oos && !isTruckFault(e, rs)).length; return i ? `${((100 * o) / i).toFixed(1)}%` : "–"; })()}</td><td className="num text-right">{snap?.driverOosNational != null ? `${snap.driverOosNational}%` : "–"}</td></tr>
+          <tr><td>Driver OOS rate</td><td className="num text-right">{snap?.driverOos != null ? `${snap.driverOos}%` : "–"}</td><td className="num text-right">{(() => { const i = insp((e) => ago(e, 0, 730)).length; const o = new Set(viol((e) => ago(e, 0, 730)).filter((e) => e.attributes.oos && !isTruckFault(e, rs)).map((e) => e.externalRef)).size; return i ? `${((100 * o) / i).toFixed(1)}%` : "–"; })()}</td><td className="num text-right">{snap?.driverOosNational != null ? `${snap.driverOosNational}%` : "–"}</td></tr>
           <tr><td>Vehicle OOS rate</td><td className="num text-right">{snap?.vehicleOos != null ? `${snap.vehicleOos}%` : "–"}</td><td className="num text-right">–</td><td className="num text-right">{snap?.vehicleOosNational != null ? `${snap.vehicleOosNational}%` : "–"}</td></tr>
         </tbody></table></div>
       </Card>

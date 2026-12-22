@@ -2,7 +2,7 @@ import { COMPANIES } from "@/domain/types";
 import Link from "next/link";
 import { can } from "@/domain/access";
 import { loadPageContext } from "@/data/session";
-import { searchCodes } from "@/domain/codes";
+import { findCode, searchCodes } from "@/domain/codes";
 import { currentLibrary } from "@/data/library";
 import { monthKeys, monthOf, within } from "@/data/stats";
 import { createCoachingSheet } from "../actions";
@@ -15,11 +15,12 @@ const CATS = ["Unsafe Driving", "Hours of Service", "Driver Fitness", "Drugs/Alc
 export default async function Codes({ searchParams }: { searchParams: Promise<{ q?: string; cat?: string; code?: string }> }) {
   const { q = "", cat, code } = await searchParams;
   const { model, user } = await loadPageContext();
-  const viol = model.verified.filter((e) => e.type === "violation");
-  const count = (c: string, days: number, offset = 0) => viol.filter((e) => e.code === c && !within(e, model.asOf, offset) && within(e, model.asOf, days + offset)).length;
   const LIB = currentLibrary();
+  // Longer FMCSA codes (393.75A3-TAOL) count under the rule they belong to.
+  const viol = model.companyRecords.filter((e) => e.type === "violation").map((e) => ({ ...e, code: findCode(LIB, e.code)?.code ?? e.code }));
+  const count = (c: string, days: number, offset = 0) => viol.filter((e) => e.code === c && !within(e, model.asOf, offset) && within(e, model.asOf, days + offset)).length;
   const list = searchCodes(LIB.codes, q).filter((c) => !cat || c.basic === cat);
-  const sel = LIB.codes.find((c) => c.code === code);
+  const sel = findCode(LIB, code);
   const selEv = sel ? viol.filter((e) => e.code === sel.code && within(e, model.asOf, 365)) : [];
   const months = monthKeys(model.asOf);
   const byMonth = months.map((m) => selEv.filter((e) => monthOf(e.occurredAt) === m).length);

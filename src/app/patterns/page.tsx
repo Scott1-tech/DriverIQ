@@ -33,7 +33,7 @@ export default async function Patterns({ searchParams }: { searchParams: Promise
   const { model, user } = await loadPageContext();
   const allowed = user.memberships.map((m) => m.company);
   const company = allowed.includes(co as CompanyId) ? (co as CompanyId) : undefined;
-  const ev = model.verified.filter((e) => !company || e.companyId === company);
+  const ev = model.companyRecords.filter((e) => !company || e.companyId === company);
   const findings = model.findings.filter((f) => !company || f.eventIds.some((id) => ev.some((e) => e.id === id)) || f.keys.company === company);
   const asOf = model.asOf;
   const v12 = ev.filter((e) => e.type === "violation" && e.attributes.dispute !== "won" && within(e, asOf, 365));

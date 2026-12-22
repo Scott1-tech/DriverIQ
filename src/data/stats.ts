@@ -19,7 +19,7 @@ export const severityBand = (s: number) => (s >= 7 ? "severe" : s >= 4 ? "modera
 const counted = (e: FleetEvent) => e.status === "verified" && e.attributes.dispute !== "won";
 
 export function eventsFor(m: Model, company?: CompanyId) {
-  return company ? m.verified.filter((e) => e.companyId === company) : m.verified;
+  return company ? m.companyRecords.filter((e) => e.companyId === company) : m.companyRecords;
 }
 
 export function driverFacts(m: Model) {
@@ -56,7 +56,7 @@ export function scorecard(m: Model, company?: CompanyId) {
   const ds = m.drivers.filter((d) => !company || d.companyId === company);
   const ev = eventsFor(m, company).filter((e) => within(e, m.asOf, 365));
   const insp = ev.filter((e) => e.type === "inspection").length;
-  const viol = ev.filter((e) => e.type === "violation" && counted(e));
+  const viol = ev.filter((e) => e.type === "violation" && e.attributes.dispute !== "won");
   const miles = ds.reduce((a, d) => a + d.miles, 0);
   const scored = ds.filter((d) => d.score != null);
   const prev = ev.filter((e) => e.type === "accident" && e.attributes.fault === "preventable").length;
@@ -65,7 +65,7 @@ export function scorecard(m: Model, company?: CompanyId) {
   return {
     drivers: ds.length, avg: scored.length ? Math.round(scored.reduce((a, d) => a + d.score!, 0) / scored.length) : null,
     viol100: insp ? +(100 * viol.length / insp).toFixed(1) : 0, prevPerM: miles ? +(prev / (miles / 1e6)).toFixed(2) : 0,
-    oos: viol.filter((e) => e.attributes.oos).length, daysOut: homeStats(m, new Set(ds.map((d) => d.id))).avgOut, csaStatus,
+    oos: viol.filter((e) => e.attributes.oos && !isTruckFault(e, m.rs)).length, daysOut: homeStats(m, new Set(ds.map((d) => d.id))).avgOut, csaStatus,
   };
 }
 

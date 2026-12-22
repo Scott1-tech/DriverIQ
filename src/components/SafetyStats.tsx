@@ -11,7 +11,7 @@ const $k = (n: number) => (n >= 1e6 ? `$${(n / 1e6).toFixed(1)}M` : `$${Math.rou
 /** Inspections, accidents, violations (12 months) and risky driving (30 days). */
 export function SafetyStats({ model, company }: { model: FleetModel; company?: CompanyId }) {
   const asOf = model.asOf;
-  const ev = model.verified.filter((e) => !company || e.companyId === company);
+  const ev = model.companyRecords.filter((e) => !company || e.companyId === company);
   const drivers = model.drivers.filter((d) => !company || d.companyId === company);
   const y = (e: { occurredAt: string }) => within(e, asOf, 365);
   const age = (iso: string) => (Date.parse(asOf) - Date.parse(iso)) / 86_400_000;
@@ -21,7 +21,7 @@ export function SafetyStats({ model, company }: { model: FleetModel; company?: C
   const prev = acc.filter((e) => e.attributes.fault === "preventable"), np = acc.filter((e) => e.attributes.fault === "non_preventable"), pend = acc.filter((e) => !e.attributes.fault || e.attributes.fault === "pending");
   const cost = (l: typeof acc) => l.reduce((s, e) => s + (e.attributes.cost ?? 0), 0);
   const cleanPct = insp.length ? Math.round((100 * insp.filter((e) => !e.attributes.violationCount).length) / insp.length) : 0;
-  const oosRate = insp.length ? +((100 * dViol.filter((e) => e.attributes.oos).length) / insp.length).toFixed(1) : 0;
+  const oosRate = insp.length ? +((100 * new Set(dViol.filter((e) => e.attributes.oos).map((e) => e.externalRef)).size) / insp.length).toFixed(1) : 0;
   const sev = { severe: dViol.filter((e) => severityBand(severity(e)) === "severe"), moderate: dViol.filter((e) => severityBand(severity(e)) === "moderate"), minor: dViol.filter((e) => severityBand(severity(e)) === "minor") };
   const topSevere = Object.entries(sev.severe.reduce<Record<string, number>>((a, e) => { a[e.code!] = (a[e.code!] ?? 0) + 1; return a; }, {})).sort((a, b) => b[1] - a[1]).slice(0, 4);
   const coached = model.notes.filter((n) => drivers.some((d) => d.id === n.driverId) && Date.parse(asOf) - Date.parse(n.at) < 31 * 86_400_000).length;

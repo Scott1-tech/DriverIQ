@@ -38,7 +38,7 @@ export default async function Review({ searchParams }: { searchParams: Promise<{
   return (
     <div className="fade mx-auto max-w-5xl space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3"><h1 className="text-2xl font-bold">Review</h1><CompanySwitch current={company} base="/review" allowed={allowed} params={{ tab }} /></div>
-      <div className="flex items-center gap-2 rounded-xl bg-sky-50 px-4 py-2 text-sm text-sky-800"><I name="lock" size={14} className="mr-1 inline" />Nothing here counts until a person decides. Tap a question to see the full record.</div>
+      <div className="flex items-center gap-2 rounded-xl bg-sky-50 px-4 py-2 text-sm text-sky-800"><I name="lock" size={14} className="mr-1 inline" />{tab === "match" ? "These count for the company, not for a driver, until you choose who drove." : "Nothing here counts until a person decides."} Tap a question to see the full record.</div>
       <div className="flex gap-2 overflow-x-auto">{tabs.map(([t, l, n]) => <Chip key={t} href={`/review?tab=${t}${company ? `&co=${company}` : ""}`} active={tab === t}>{l} <span className="num opacity-70">{n}</span></Chip>)}</div>
       {shownOf > 0 && (
         <ul className="card overflow-hidden">

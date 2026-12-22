@@ -7,7 +7,7 @@ import { scopeRows, type User } from "@/domain/access";
 import { AS_OF as SAMPLE_AS_OF, CSA, CSA_THRESHOLDS, type Driver } from "./seed";
 import type { Dataset } from "./dataset";
 import { codeLabel } from "./library";
-import { explainFinding, openDecision, plural, type FindingNames } from "@/domain/explain";
+import { companyRecords, explainFinding, openDecision, plural, type FindingNames } from "@/domain/explain";
 import { hasDate, smallThings } from "@/domain/smallThings";
 import type { AppState } from "./state";
 import { rulesOf } from "./state";
@@ -163,6 +163,8 @@ function compute(s: AppState, user: User, ds: Dataset) {
   const waiting = events.filter((e) => { const q = openDecision(e); return q && !(hasLeft(e.driverId) && (q.tab === "late" || q.tab === "confirm")); });
   return {
     explain, small, waiting,
+    /** Company-level numbers: `verified` plus FMCSA inspections whose driver is not known yet (no driver on them). */
+    companyRecords: companyRecords(events),
     /** Any driver by id, including one who left. `drivers` holds only people who work here now. */
     driver: (id?: string) => (id ? byId.get(id) : undefined),
     formerDrivers: former,

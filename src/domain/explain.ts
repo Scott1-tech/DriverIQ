@@ -220,6 +220,19 @@ export function questions(waiting: FleetEvent[]): FleetEvent[][] {
   return [...by.values()];
 }
 
+/**
+ * What counts for a company: every verified record, plus FMCSA inspections still waiting for a driver.
+ * FMCSA files those under the company's own USDOT number, so they are the company's whoever drove.
+ * A guessed driver is removed: driver scores and driver alerts use verified records only.
+ */
+export function companyRecords(events: FleetEvent[]): FleetEvent[] {
+  return events.flatMap((e) => {
+    if (e.status === "verified") return [e];
+    const waits = (e.status === "unmatched" || e.status === "needs_review") && e.source === "fmcsa" && (e.type === "inspection" || e.type === "violation");
+    return waits ? [{ ...e, driverId: undefined, matchConfidence: undefined }] : [];
+  });
+}
+
 // ── decisions and scores ─────────────────────────────────────────────────────
 /** What each answer to an open decision would change, e.g. "Driver: −3. Any other cause: nothing." */
 export function decisionImpact(e: FleetEvent, rules: RuleSet, asOf: IsoDateTime): string {
