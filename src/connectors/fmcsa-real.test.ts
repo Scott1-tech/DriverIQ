@@ -4,6 +4,7 @@ import { fmcsa, normalizeInspection } from "./fmcsa";
 import { BUILT_IN_LIBRARY, findCode } from "@/domain/codes";
 import { truckRepeats } from "@/domain/patterns";
 import { DEFAULT_RULESET as RS } from "@/domain/rules";
+import { isTruckFault } from "@/domain/scoring";
 import type { FleetEvent } from "@/domain/types";
 
 const insp = { inspection_id: "80972127", report_number: "XX00000001", insp_date: "20261117", report_state: "CA", insp_level_id: "1" };
@@ -33,4 +34,5 @@ describe("real FMCSA records", () => {
     expect(await asked("2026-12-01T00:00:00.000Z")).toBe(await asked());
     expect(await asked("v2|2026-12-01T00:00:00.000Z")).toBe("20261002");
   });
+  it.each([["393.55E-B", true], ["396.5B-HWSL", true], ["393.60E-WS", true], ["393.95A1", true], ["393.9A-LTSI", true], ["393.100C-C", false], ["393.104B", false], ["396.11", false], ["396.13C", false], ["392.2-SLLEWA1", false], ["395.8E-HOSPD", false]])("%s counts on the truck: %s", (code, truck) => expect(isTruckFault({ type: "violation", code } as FleetEvent, RS)).toBe(truck));
 });
