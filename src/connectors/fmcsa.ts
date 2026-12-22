@@ -11,6 +11,27 @@ import { getJson } from "./http";
 import { type CanonicalEvent, type Connector, type RawRecord, type SyncContext, now } from "./types";
 
 const QC = "https://mobile.fmcsa.dot.gov/qc/services";
+/** The key as pasted into Vercel, without stray spaces or quotes. */
+const webKey = () => process.env.FMCSA_WEBKEY?.trim().replace(/^["']|["']$/g, "") || undefined;
+let qcDownUntil = 0;
+/** One QCMobile read. Pages wait for this, so it gives up after 6 s, and after a failure page reads skip FMCSA for 5 minutes. */
+async function qcGet<T extends { content?: unknown }>(path: string, f: typeof fetch, { page = false } = {}): Promise<T> {
+  const key = webKey();
+  if (!key) throw new Error("Add FMCSA_WEBKEY in Vercel");
+  if (page && Date.now() < qcDownUntil) throw new Error("FMCSA did not answer a moment ago");
+  try {
+    const res = await f(`${QC}/carriers/${path}?webKey=${encodeURIComponent(key)}`, { headers: { accept: "application/json" }, signal: AbortSignal.timeout(6000), ...(page ? { next: { revalidate: 86_400 } } : {}) } as RequestInit);
+    const json = (await res.json().catch(() => ({}))) as T;
+    // A refused key can come back as plain text inside a normal answer ("Webkey not found").
+    if (res.status === 401 || res.status === 403 || (typeof json.content === "string" && /web ?key/i.test(json.content))) throw new Error("FMCSA refused the key. Copy it again into FMCSA_WEBKEY in Vercel, then redeploy");
+    if (!res.ok) throw new Error(`FMCSA answered with error ${res.status}. Try again later`);
+    return json;
+  } catch (e) {
+    if (page) qcDownUntil = Date.now() + 5 * 60_000;
+    if ((e as Error).name === "TimeoutError") throw new Error("FMCSA did not answer in time. Try again later");
+    throw e;
+  }
+}
 const SOCRATA = "https://data.transportation.gov/resource";
 
 export const BASIC_NAMES: Record<string, string> = {
@@ -38,8 +59,8 @@ export function normalizeBasics(company: CompanyId, payload: unknown): CsaBasic[
   if (!parsed.success) throw new Error("FMCSA basics payload failed validation");
   return (parsed.data.content ?? []).map(({ basic }) => {
     const name = BASIC_NAMES[basic.basicsType.basicsShortDesc ?? ""] ?? basic.basicsType.basicsShortDesc ?? "Unknown";
-    const p = Number(basic.basicsPercentile);
-    const t = Number(basic.basicsViolationThreshold);
+    const num = (v?: string | number) => (v == null || String(v).trim() === "" ? NaN : Number(v)); // blank is "no data", never 0%
+    const p = num(basic.basicsPercentile), t = num(basic.basicsViolationThreshold);
     const hidden = typeof basic.basicsPercentile === "string" && /not public|n\/a/i.test(basic.basicsPercentile);
     return { company, basic: name, percentile: Number.isFinite(p) ? p : null, threshold: Number.isFinite(t) ? t : null, runDate: basic.basicsRunDate, status: Number.isFinite(p) ? "ok" : hidden ? "not_public" : "no_data" };
   });
@@ -102,22 +123,21 @@ export function normalizeInspection(company: CompanyId, insp: Record<string, str
 }
 
 export interface CarrierInfo { dot: string; legalName?: string; dbaName?: string; address?: string; allowedToOperate?: boolean; statusCode?: string; mcMatches?: boolean; checkedAt: string }
-/** Verify DOT + MC with QCMobile (carriers/:dot and carriers/docket-number/:mc). */
 /** USDOT and MC numbers are branded so they can't be swapped by accident. */
 export type Dot = string & { readonly __brand: "Dot" };
 export type Mc = string & { readonly __brand: "Mc" };
 export const asDot = (s: string): Dot => { if (!/^\d{5,8}$/.test(s)) throw new Error("USDOT: 5–8 digits"); return s as Dot; };
 export const asMc = (s: string): Mc => { const d = s.replace(/\D/g, ""); if (!/^\d{4,8}$/.test(d)) throw new Error("MC: 4–8 digits"); return d as Mc; };
+/** Verify DOT + MC with QCMobile (carriers/:dot and carriers/docket-number/:mc). */
 export async function verifyCarrier(dot: Dot, mc: Mc, f: typeof fetch = fetch): Promise<CarrierInfo> {
-  const key = process.env.FMCSA_WEBKEY;
-  if (!key) throw new Error("Add FMCSA_WEBKEY in Vercel");
   type C = { content?: { carrier?: Record<string, unknown> } | { carrier?: Record<string, unknown> }[] };
   const pickCarrier = (j: C) => (Array.isArray(j.content) ? j.content[0]?.carrier : j.content?.carrier) ?? {};
   const [byDot, byMc] = await Promise.all([
-    getJson<C>(`${QC}/carriers/${encodeURIComponent(dot)}?webKey=${key}`, {}, f),
-    getJson<C>(`${QC}/carriers/docket-number/${encodeURIComponent(mc.replace(/\D/g, ""))}?webKey=${key}`, {}, f).catch(() => ({}) as C),
+    qcGet<C>(encodeURIComponent(dot), f),
+    qcGet<C>(`docket-number/${encodeURIComponent(mc.replace(/\D/g, ""))}`, f).catch(() => ({}) as C),
   ]);
   const c = pickCarrier(byDot), m = pickCarrier(byMc);
+  if (!c.legalName && !c.dotNumber) throw new Error(`FMCSA has no company with USDOT ${dot}`);
   const str = (v: unknown) => (v == null ? undefined : String(v));
   return {
     dot, legalName: str(c.legalName), dbaName: str(c.dbaName),
@@ -134,9 +154,8 @@ export const fmcsa: Connector & { basics(c: CompanyId, f?: typeof fetch): Promis
     return verifyCarrier(CARRIERS[c].dot as Dot, CARRIERS[c].mc as Mc, f);
   },
   async basics(c, f = fetch) {
-    if (!process.env.FMCSA_WEBKEY) return [];
-    const json = await getJson(`${QC}/carriers/${CARRIERS[c].dot}/basics?webKey=${process.env.FMCSA_WEBKEY}`, { next: { revalidate: 86_400 } } as RequestInit, f);
-    return normalizeBasics(c, json);
+    if (!webKey()) return [];
+    return normalizeBasics(c, await qcGet(`${CARRIERS[c].dot}/basics`, f, { page: true }));
   },
   /** Daily. Reports often reach FMCSA weeks after the inspection, so each run looks back 60 days (36 months the first time); unchanged records are skipped later. */
   async *pull(ctx: SyncContext): AsyncIterable<RawRecord> {
@@ -164,7 +183,7 @@ export const fmcsa: Connector & { basics(c: CompanyId, f?: typeof fetch): Promis
     const e = normalizeViolation(raw.companyId, raw.payload as Record<string, string>); return e ? [e] : [];
   },
   async health() {
-    if (!process.env.FMCSA_WEBKEY) return { ok: true, configured: true, detail: "Open data on · add FMCSA_WEBKEY for BASICs", checkedAt: now() };
+    if (!webKey()) return { ok: true, configured: true, detail: "Open data on · add FMCSA_WEBKEY for BASICs", checkedAt: now() };
     try { await this.carrier("PTG"); return { ok: true, configured: true, detail: "Open data + QCMobile", checkedAt: now() }; }
     catch (e) { return { ok: false, configured: true, detail: (e as Error).message, checkedAt: now() }; }
   },
@@ -173,10 +192,9 @@ export const fmcsa: Connector & { basics(c: CompanyId, f?: typeof fetch): Promis
 export interface CarrierSnapshot { legalName?: string; status?: string; drivers?: number; powerUnits?: number; driverOos?: number; driverOosNational?: number; vehicleOos?: number; vehicleOosNational?: number; inspections?: number; crashes?: number }
 /** QCMobile carrier record + OOS rates (cached 24 h). Null without FMCSA_WEBKEY or on error. */
 export async function carrierSnapshot(c: CompanyId, f: typeof fetch = fetch): Promise<CarrierSnapshot | null> {
-  const key = process.env.FMCSA_WEBKEY;
-  if (!key) return null;
+  if (!webKey()) return null;
   try {
-    const j = await getJson<{ content?: { carrier?: Record<string, unknown> } }>(`${QC}/carriers/${CARRIERS[c].dot}?webKey=${key}`, { next: { revalidate: 86_400 } } as RequestInit, f);
+    const j = await qcGet<{ content?: { carrier?: Record<string, unknown> } }>(CARRIERS[c].dot, f, { page: true });
     const x = j.content?.carrier ?? {};
     const n = (k: string) => (x[k] == null || x[k] === "" ? undefined : Number(x[k]));
     return { legalName: x.legalName as string | undefined, status: String(x.allowedToOperate ?? "") === "Y" ? "Authorized" : "Not authorized", drivers: n("totalDrivers"), powerUnits: n("totalPowerUnits"),
