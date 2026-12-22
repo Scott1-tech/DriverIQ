@@ -1,5 +1,8 @@
 import Link from "next/link";
 import { loadPageContext } from "@/data/session";
+import { codeLabel } from "@/data/library";
+import { SafetyStats } from "@/components/SafetyStats";
+import { DeliveryStats, HomeTime, OnTime } from "@/components/HomeAndDelivery";
 import { StateMap } from "@/components/StateMap";
 import { Card, Chip, Squares, Trend } from "@/components/ui";
 import { HBars, StackBars } from "@/components/Charts";
@@ -22,8 +25,11 @@ const KINDS: { k: PatternKind; label: string; rule: (m: ReturnType<typeof Object
 ];
 const DOW = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
-export default async function Patterns({ searchParams }: { searchParams: Promise<{ co?: string; state?: string; kind?: string }> }) {
-  const { co, state: st, kind } = await searchParams;
+const VIEWS = [["safety", "Safety statistics"], ["delivery", "Delivery & home time"]] as const;
+
+export default async function Patterns({ searchParams }: { searchParams: Promise<{ co?: string; state?: string; kind?: string; v?: string }> }) {
+  const { co, state: st, kind, v } = await searchParams;
+  const view = VIEWS.some(([k]) => k === v) ? v : undefined;
   const { model, user } = await loadPageContext();
   const allowed = user.memberships.map((m) => m.company);
   const company = allowed.includes(co as CompanyId) ? (co as CompanyId) : undefined;
@@ -37,7 +43,9 @@ export default async function Patterns({ searchParams }: { searchParams: Promise
   const byState: Record<string, number> = {}; for (const e of v90) if (e.state) byState[e.state] = (byState[e.state] ?? 0) + 1;
   const months = monthKeys(asOf);
   const name = (id?: string) => model.drivers.find((d) => d.id === id)?.name ?? "–";
-  const q = (p: Record<string, string | undefined>) => `/patterns?${new URLSearchParams(Object.entries({ co: company, state: st, kind, ...p }).filter(([, v]) => v) as [string, string][])}`;
+  const q = (p: Record<string, string | undefined>) => `/patterns?${new URLSearchParams(Object.entries({ co: company, v: view, state: st, kind, ...p }).filter(([, v]) => v) as [string, string][])}`;
+
+  const hot = Object.entries(v90.filter((e) => e.state).reduce<Record<string, number>>((m, e) => { const k = `${e.state}|${e.code}`; m[k] = (m[k] ?? 0) + 1; return m; }, {})).sort((a, b) => b[1] - a[1]).slice(0, 5);
 
   // Selected state
   const sv = st ? v90.filter((e) => e.state === st) : [];
@@ -60,7 +68,15 @@ export default async function Patterns({ searchParams }: { searchParams: Promise
 
   return (
     <div className="fade mx-auto max-w-7xl space-y-5">
-      <div className="flex flex-wrap items-center justify-between gap-3"><h1 className="text-2xl font-bold">Patterns</h1><div className="flex min-w-0 flex-wrap items-center gap-2"><form action="/inspections" className="w-full sm:w-auto"><input name="q" placeholder="Find inspection · report, VIN, plate" className="input sm:w-64" /></form><CompanySwitch current={company} base="/patterns" allowed={allowed} /></div></div>
+      <div className="flex flex-wrap items-center justify-between gap-3"><h1 className="text-2xl font-bold">Patterns</h1><div className="flex min-w-0 flex-wrap items-center gap-2"><form action="/inspections" className="w-full sm:w-auto"><input name="q" placeholder="Find inspection · report, VIN, plate" className="input sm:w-64" /></form><CompanySwitch current={company} base="/patterns" allowed={allowed} params={{ v: view }} /></div></div>
+      <div className="flex gap-2 overflow-x-auto pb-1">
+        <Chip href={q({ v: undefined, state: undefined, kind: undefined })} active={!view}>Findings</Chip>
+        {VIEWS.map(([k, l]) => <Chip key={k} href={q({ v: k, state: undefined, kind: undefined })} active={view === k}>{l}</Chip>)}
+      </div>
+
+      {view === "delivery" && <><OnTime model={model} company={company} /><DeliveryStats model={model} company={company} allowed={allowed} /><HomeTime model={model} company={company} /></>}
+
+      {!view && <>
       <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
         {KINDS.map((k) => { const n = findings.filter((f) => f.kind === k.k).length; return (
           <Link key={k.k} href={q({ kind: kind === k.k ? undefined : k.k })} className={`card p-4 ${kind === k.k ? "ring-2 ring-[var(--navy)]" : ""}`}>
@@ -83,7 +99,12 @@ export default async function Patterns({ searchParams }: { searchParams: Promise
               <ul className="max-h-40 space-y-1 overflow-y-auto text-xs">{sv.map((e) => <li key={e.id} className="flex gap-2"><span className="num text-slate-500">{e.occurredAt.slice(0, 10)}</span><Link href={`/inspections/${encodeURIComponent(e.externalRef)}`} className="font-mono text-sky-700">{e.externalRef}</Link><span className="truncate">{name(e.driverId)}</span></li>)}</ul>
               <div className="flex gap-2"><form action={createTask.bind(null, { companyId: company ?? sv[0]?.companyId ?? "PTG", kind: "warn_drivers", title: `Warn drivers who run ${st} · ${sCodes[0]?.[0] ?? ""}` })}><button className="btn">Warn drivers</button></form>{sv.some((e) => isTruckFault(e, model.rs)) && <form action={createTask.bind(null, { companyId: company ?? sv[0]?.companyId ?? "PTG", kind: "notify_shop", title: `Shop: equipment violations in ${st}` })}><button className="btn btn-ghost">Notify shop</button></form>}</div>
             </div>
-          ) : <div className="py-10 text-center text-sm text-slate-500">Click a state on the map</div>}
+          ) : (
+            <div><div className="mb-2 text-sm text-slate-600">Click a state on the map{hot.length > 0 && ". Hot spots now:"}</div>
+              <ul className="space-y-1">{hot.map(([k, n]) => { const [s, code] = k.split("|"); return (
+                <li key={k}><Link href={q({ state: s })} className="flex min-h-10 items-center gap-2 rounded-lg px-1 text-sm hover:bg-slate-50"><b className="w-7">{s}</b><span className="truncate text-slate-600" title={code}>{codeLabel(code)}</span><span className="num ml-auto rounded-md bg-red-50 px-2 font-bold text-[var(--act)]">{n}</span></Link></li>
+              ); })}</ul></div>
+          )}
         </Card>
       </div>
 
@@ -100,33 +121,6 @@ export default async function Patterns({ searchParams }: { searchParams: Promise
         </Card>
       </div>
 
-      <h2 className="pt-2 text-lg font-bold">Pattern statistics</h2>
-      <div className="grid gap-5 lg:grid-cols-2">
-        <Card title="Violations by month"><StackBars labels={months.map((m) => m.slice(5))} series={[
-          { name: "Driver", color: "var(--watch)", values: months.map((m) => v12.filter((e) => monthOf(e.occurredAt) === m && !isTruckFault(e, model.rs)).length) },
-          { name: "Truck fault", color: "#64748b", values: months.map((m) => v12.filter((e) => monthOf(e.occurredAt) === m && isTruckFault(e, model.rs)).length) }]} /></Card>
-        <Card title="Accidents by month"><StackBars labels={months.map((m) => m.slice(5))} series={[
-          { name: "Preventable", color: "var(--act)", values: months.map((m) => acc12.filter((e) => monthOf(e.occurredAt) === m && e.attributes.fault === "preventable").length) },
-          { name: "Not preventable", color: "var(--good)", values: months.map((m) => acc12.filter((e) => monthOf(e.occurredAt) === m && e.attributes.fault === "non_preventable").length) },
-          { name: "Pending", color: "#cbd5e1", values: months.map((m) => acc12.filter((e) => monthOf(e.occurredAt) === m && (!e.attributes.fault || e.attributes.fault === "pending")).length) }]} /></Card>
-        <Card title="Violations per 100 inspections"><HBars rows={COMPANIES.filter((c) => allowed.includes(c)).map((c) => { const s = scorecard(model, c); return { label: `${c} · OOS ${s.oos}`, value: s.viol100 }; })} line={scorecard(model).viol100} /></Card>
-        <Card title="Violations by day of week"><StackBars labels={DOW} series={[{ name: "Violations", color: "var(--navy)", values: DOW.map((_, i) => v12.filter((e) => new Date(e.occurredAt).getUTCDay() === i).length) }]} height={72} /></Card>
-        <Card title="Accidents by hours into shift"><StackBars labels={["0–2", "3–5", "6–8", "9–11", "12+"]} series={[{ name: "Accidents", color: "var(--act)", values: [[0, 2], [3, 5], [6, 8], [9, 11], [12, 99]].map(([a, b]) => acc12.filter((e) => (e.attributes.hoursIntoShift ?? -1) >= a && (e.attributes.hoursIntoShift ?? -1) <= b).length) }]} height={72} /></Card>
-        <Card title="Accident type">
-          <HBars color="var(--good)" rows={[["Other party hit us", "other_hit_us"], ["Hit while parked", "parked"], ["Road / weather", "road_weather"]].map(([l, k]) => ({ label: l, value: acc12.filter((e) => e.attributes.what === k).length }))} />
-          <div className="mt-3"><HBars color="var(--act)" rows={[{ label: "Preventable", value: acc12.filter((e) => e.attributes.fault === "preventable").length }]} /></div>
-        </Card>
-      </div>
-
-      <Card title="Top violation codes · 12 mo">
-        <div className="overflow-x-auto"><table className="t"><thead><tr><th>Code</th><th>Violation</th><th>Sev.</th><th className="text-right">Count</th><th className="text-right">Drivers</th><th className="text-right">Trucks</th><th className="text-right">States</th><th>Trend</th></tr></thead><tbody>
-          {topCodes.map(([c, l]) => { const now = l.filter((e) => within(e, asOf, 90)).length, before = l.filter((e) => !within(e, asOf, 90) && within(e, asOf, 180)).length; return (
-            <tr key={c}><td><Link href={`/codes?code=${encodeURIComponent(c)}`} className="font-mono text-sky-700">{c}</Link></td><td>{libEntry(c)?.description ?? "–"}</td><td className="num">{severity(l[0])}</td>
-              <td className="num text-right font-bold">{l.length}</td><td className="num text-right">{new Set(l.map((e) => e.driverId)).size}</td><td className="num text-right">{new Set(l.map((e) => e.unitId)).size}</td><td className="num text-right">{new Set(l.map((e) => e.state)).size}</td><td><Trend delta={now - before} upIsBad /></td></tr>
-          ); })}
-        </tbody></table></div>
-      </Card>
-
       <div className="grid gap-5 lg:grid-cols-2">
         <Card title="Repeat violations · same driver">
           <ul className="space-y-2">{repeats.map(([k, l]) => { const [d, c] = k.split("|"); return (
@@ -141,16 +135,43 @@ export default async function Patterns({ searchParams }: { searchParams: Promise
         </Card>
       </div>
 
+      <div className="flex gap-2"><Chip href="/settings" active={false}>Thresholds in Settings</Chip></div>
+      </>}
+
+      {view === "safety" && <>
+      <SafetyStats model={model} company={company} />
+      <div className="grid gap-5 lg:grid-cols-2">
+        <Card title="Violations by month"><StackBars labels={months.map((m) => m.slice(5))} series={[
+          { name: "Driver", color: "var(--watch)", values: months.map((m) => v12.filter((e) => monthOf(e.occurredAt) === m && !isTruckFault(e, model.rs)).length) },
+          { name: "Truck fault", color: "#64748b", values: months.map((m) => v12.filter((e) => monthOf(e.occurredAt) === m && isTruckFault(e, model.rs)).length) }]} /></Card>
+        <Card title="Accidents by month"><StackBars labels={months.map((m) => m.slice(5))} series={[
+          { name: "Preventable", color: "var(--act)", values: months.map((m) => acc12.filter((e) => monthOf(e.occurredAt) === m && e.attributes.fault === "preventable").length) },
+          { name: "Not preventable", color: "var(--good)", values: months.map((m) => acc12.filter((e) => monthOf(e.occurredAt) === m && e.attributes.fault === "non_preventable").length) },
+          { name: "Pending", color: "#cbd5e1", values: months.map((m) => acc12.filter((e) => monthOf(e.occurredAt) === m && (!e.attributes.fault || e.attributes.fault === "pending")).length) }]} /></Card>
+        <Card title="Violations per 100 inspections"><HBars rows={COMPANIES.filter((c) => allowed.includes(c)).map((c) => { const s = scorecard(model, c); return { label: `${c} · OOS ${s.oos}`, value: s.viol100 }; })} line={scorecard(model).viol100} /></Card>
+        <Card title="Violations by day of week"><StackBars labels={DOW} series={[{ name: "Violations", color: "var(--navy)", values: DOW.map((_, i) => v12.filter((e) => new Date(e.occurredAt).getUTCDay() === i).length) }]} height={72} /></Card>
+        <Card title="Accidents by hours into shift"><StackBars labels={["0–2", "3–5", "6–8", "9–11", "12+"]} series={[{ name: "Accidents", color: "var(--act)", values: [[0, 2], [3, 5], [6, 8], [9, 11], [12, 99]].map(([a, b]) => acc12.filter((e) => (e.attributes.hoursIntoShift ?? -1) >= a && (e.attributes.hoursIntoShift ?? -1) <= b).length) }]} height={72} /></Card>
+      </div>
+
+      <Card title="Top violation codes · 12 mo">
+        <div className="overflow-x-auto"><table className="t"><thead><tr><th>Code</th><th>Violation</th><th>Sev.</th><th className="text-right">Count</th><th className="text-right">Drivers</th><th className="text-right">Trucks</th><th className="text-right">States</th><th>Trend</th></tr></thead><tbody>
+          {topCodes.map(([c, l]) => { const now = l.filter((e) => within(e, asOf, 90)).length, before = l.filter((e) => !within(e, asOf, 90) && within(e, asOf, 180)).length; return (
+            <tr key={c}><td><Link href={`/codes?code=${encodeURIComponent(c)}`} className="font-mono text-sky-700">{c}</Link></td><td>{libEntry(c)?.description ?? "–"}</td><td className="num">{severity(l[0])}</td>
+              <td className="num text-right font-bold">{l.length}</td><td className="num text-right">{new Set(l.map((e) => e.driverId)).size}</td><td className="num text-right">{new Set(l.map((e) => e.unitId)).size}</td><td className="num text-right">{new Set(l.map((e) => e.state)).size}</td><td><Trend delta={now - before} upIsBad /></td></tr>
+          ); })}
+        </tbody></table></div>
+      </Card>
+
       <Card title="Inspection risk by state · 12 mo" right={<span className="text-xs text-slate-500">red = worse than fleet</span>}>
         <div className="overflow-x-auto"><table className="t"><thead><tr><th>State</th><th className="text-right">Insp.</th><th className="text-right">Clean</th><th className="text-right">Driver OOS</th><th className="text-right">Truck OOS</th><th>L1 / L2 / L3</th><th>Top code</th><th>Hot county</th></tr></thead><tbody>
           {states.map((r) => (
-            <tr key={r.s}><td><Link href={q({ state: r.s })} className="font-bold text-sky-700">{r.s}</Link></td><td className="num text-right">{r.n}</td>
+            <tr key={r.s}><td><Link href={q({ v: undefined, state: r.s })} className="font-bold text-sky-700">{r.s}</Link></td><td className="num text-right">{r.n}</td>
               <td className={`num text-right ${r.clean < fleetClean ? "font-bold text-[var(--act)]" : ""}`}>{r.clean}%</td><td className={`num text-right ${r.dOos ? "text-[var(--act)]" : ""}`}>{r.dOos}</td><td className="num text-right">{r.tOos}</td>
               <td className="num text-xs">{r.lv.join(" / ")}</td><td className="font-mono text-xs">{r.top ?? "–"}</td><td className="text-xs">{r.county ?? "–"}</td></tr>
           ))}
         </tbody></table></div>
       </Card>
-      <div className="flex gap-2"><Chip href="/settings" active={false}>Thresholds in Settings</Chip></div>
+      </>}
     </div>
   );
 }

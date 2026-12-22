@@ -12,12 +12,13 @@ export function TodayStrip({ model, company }: { model: FleetModel; company?: Co
   const waiting = ev.filter((e) => e.status === "needs_review" || e.status === "unmatched").length
     + ev.filter((e) => e.status === "verified" && ((e.type === "accident" && (!e.attributes.fault || e.attributes.fault === "pending")) || (e.type === "load" && e.attributes.late && !e.attributes.lateCause) || (e.type === "violation" && e.attributes.dispute === "open"))).length;
   const reviews = inCo(model.drivers).filter((d) => d.band === "act").length;
-  const docs = alerts.filter((a) => a.kind === "license" && /expiring/i.test(a.title)).length;
+  const docs = alerts.filter((a) => a.kind === "license" && /expir/i.test(a.title)).length;
+  const co = company ? `&co=${company}` : "";
   const tiles: { n: number; label: string; sub: string; href: string; icon: IconName; red: boolean }[] = [
-    { n: actNow, label: "Act now", sub: `${alerts.length - actNow} this week`, href: "/alerts", icon: "alerts", red: actNow > 0 },
-    { n: waiting, label: "Decisions waiting", sub: "Review queue", href: "/review", icon: "review", red: waiting > 0 },
-    { n: reviews, label: "Driver reviews due", sub: "score under 70", href: `/drivers?band=act${company ? `&co=${company}` : ""}`, icon: "drivers", red: reviews > 0 },
-    { n: docs, label: "Documents expiring", sub: "CDL · medical · 30 days", href: "/alerts?k=license", icon: "license", red: docs > 0 },
+    { n: actNow, label: "Act now", sub: `${alerts.length - actNow} this week`, href: company ? `/alerts?co=${company}` : "/alerts", icon: "alerts", red: actNow > 0 },
+    { n: waiting, label: "Decisions waiting", sub: "Review queue", href: company ? `/review?co=${company}` : "/review", icon: "review", red: waiting > 0 },
+    { n: reviews, label: "Driver reviews due", sub: "score under 70", href: `/drivers?band=act${co}`, icon: "drivers", red: reviews > 0 },
+    { n: docs, label: "Documents expiring", sub: "expired or within 30 days", href: `/alerts?k=license${co}`, icon: "license", red: docs > 0 },
   ];
   return (
     <section aria-label="Today" className="grid grid-cols-2 gap-3 lg:grid-cols-4">
@@ -30,5 +31,3 @@ export function TodayStrip({ model, company }: { model: FleetModel; company?: Co
     </section>
   );
 }
-
-export const SectionTitle = ({ children }: { children: React.ReactNode }) => <h2 className="pt-3 text-lg font-bold text-slate-800">{children}</h2>;

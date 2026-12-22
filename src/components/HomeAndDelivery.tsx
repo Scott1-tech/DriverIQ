@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { Card } from "./ui";
 import { HBars, StackBars } from "./Charts";
-import { homeStats, within } from "@/data/stats";
+import { driverFacts, homeStats, within } from "@/data/stats";
 import { COMPANIES, type CompanyId } from "@/domain/types";
 import type { FleetModel } from "@/data/model";
 
@@ -55,6 +55,27 @@ export function DeliveryStats({ model, company, allowed }: { model: Model; compa
         <div><div className="mb-1 text-xs font-semibold text-slate-500">Pickup vs delivery</div><HBars rows={[{ label: "Pickup", value: ev.filter((e) => e.attributes.stop === "pickup").length }, { label: "Delivery", value: ev.filter((e) => e.attributes.stop !== "pickup").length }]} /></div>
         <div><div className="mb-1 text-xs font-semibold text-slate-500">Receivers · most late loads</div><HBars color="#64748b" rows={receivers.map(([r, n]) => ({ label: r, value: n }))} /></div>
       </div>
+    </Card>
+  );
+}
+
+export function OnTime({ model, company }: { model: Model; company?: CompanyId }) {
+  const asOf = model.asOf;
+  const ev = model.verified.filter((e) => !company || e.companyId === company);
+  const drivers = model.drivers.filter((d) => !company || d.companyId === company);
+  const late30 = ev.filter((e) => e.type === "load" && within(e, asOf, 30));
+  const lateDriver = late30.filter((e) => e.attributes.lateCause === "driver");
+  const loads30 = Math.max(1, Math.round(drivers.reduce((s, d) => s + d.loads, 0) / 12));
+  const onTime = +(100 * (1 - lateDriver.length / loads30)).toFixed(1);
+  const facts = driverFacts(model);
+  const causes = ["driver", "shipper_receiver", "breakdown", "weather", "dispatch"] as const;
+  const lowestOnTime = drivers.map((d) => ({ d, f: facts.get(d.id)! })).filter((x) => x.f.onTimePct != null).sort((a, b) => a.f.onTimePct! - b.f.onTimePct!).slice(0, 4);
+  return (
+    <Card title="On-time · 30 days">
+      <div className="flex items-baseline gap-2"><span className={`num text-3xl font-extrabold ${onTime < 95 ? "text-[var(--act)]" : "text-[var(--good)]"}`}>{onTime}%</span><span className="text-xs text-slate-500">target 95%</span></div>
+      <div className="relative mt-2 h-3 rounded-full bg-slate-100"><div className="grow-x h-full rounded-full bg-[var(--navy)]" style={{ width: `${onTime}%` }} /><span className="absolute -top-1 h-5 w-[2px] bg-black" style={{ left: "95%" }} /></div>
+      <div className="mt-4"><HBars rows={causes.map((c) => ({ label: c === "shipper_receiver" ? "Shipper/receiver" : c[0].toUpperCase() + c.slice(1), value: late30.filter((e) => e.attributes.lateCause === c).length, red: c === "driver" }))} /></div>
+      <ul className="mt-3 space-y-1 text-sm">{lowestOnTime.map(({ d, f }) => <li key={d.id}><Link href={`/drivers/${d.id}`} className="flex justify-between"><span className="truncate">{d.name}</span><b className="num text-[var(--act)]">{f.onTimePct}%</b></Link></li>)}</ul>
     </Card>
   );
 }

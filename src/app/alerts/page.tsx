@@ -3,6 +3,7 @@ import { isOverdue } from "@/domain/notify";
 import { can } from "@/domain/access";
 import { loadPageContext } from "@/data/session";
 import { markAlertDone } from "../actions";
+import { CompanySwitch } from "@/components/CompanySwitch";
 import { Chip, Squares, BAND_COLOR, bandFor } from "@/components/ui";
 import { I, type IconName } from "@/components/icons";
 import type { Alert } from "@/data/model";
@@ -11,10 +12,12 @@ const ICON: Record<Alert["kind"], IconName> = { driver: "driver", truck: "truck"
 const ago = (iso: string, asOf: string) => { const d = Math.round((Date.parse(asOf) - Date.parse(iso)) / 86_400_000); return d <= 0 ? "Today" : `${d}d ago`; };
 const GROUP_AT = 3; // THIS WEEK alerts with the same title fold into one card from this many
 
-export default async function Alerts({ searchParams }: { searchParams: Promise<{ k?: string; g?: string }> }) {
-  const { k, g } = await searchParams;
+export default async function Alerts({ searchParams }: { searchParams: Promise<{ k?: string; g?: string; co?: string }> }) {
+  const { k, g, co } = await searchParams;
   const { model, user } = await loadPageContext();
-  const all = model.alerts;
+  const allowed = user.memberships.map((m) => m.company);
+  const company = allowed.find((c) => c === co);
+  const all = model.alerts.filter((a) => !company || a.companyId === company);
   const act = all.filter((a) => a.urgency === "act_now").length;
   const shown = all.filter((a) => (!k || a.kind === k) && (!g || a.title === g));
   const n = (x?: string) => (x ? all.filter((a) => a.kind === x).length : all.length);
@@ -24,7 +27,7 @@ export default async function Alerts({ searchParams }: { searchParams: Promise<{
   const folded = new Set([...groups.entries()].filter(([, l]) => l.length >= GROUP_AT).map(([t]) => t));
   const cards = shown.filter((a) => !folded.has(a.title) || a.urgency === "act_now");
   const urgent = cards.filter((a) => a.urgency === "act_now"), rest = cards.filter((a) => a.urgency !== "act_now");
-  const qs = (p: Record<string, string | undefined>) => `/alerts?${new URLSearchParams(Object.entries({ k, ...p }).filter(([, v]) => v) as [string, string][])}`;
+  const qs = (p: Record<string, string | undefined>) => `/alerts?${new URLSearchParams(Object.entries({ k, co: company, ...p }).filter(([, v]) => v) as [string, string][])}`;
 
   return (
     <div className="fade mx-auto max-w-7xl space-y-5">
@@ -32,9 +35,10 @@ export default async function Alerts({ searchParams }: { searchParams: Promise<{
         <h1 className="text-2xl font-bold">Alerts</h1>
         <div className="text-sm"><b className="num text-[var(--act)]">{act} act now</b> · <b className="num text-[var(--watch-text)]">{all.length - act} this week</b> · <span className="text-slate-500">{model.doneCount} done</span></div>
       </div>
+      <CompanySwitch current={company} base="/alerts" allowed={allowed} params={{ k }} />
       <div className="flex gap-2 overflow-x-auto pb-1">
         {[undefined, "driver", "truck", "state", "license"].map((x) => (
-          <Chip key={x ?? "all"} href={x ? `/alerts?k=${x}` : "/alerts"} active={k === x && !g}>{x ? x[0].toUpperCase() + x.slice(1) : "All"} <span className="num opacity-80">{n(x)}</span></Chip>
+          <Chip key={x ?? "all"} href={qs({ k: x })} active={k === x && !g}>{x ? x[0].toUpperCase() + x.slice(1) : "All"} <span className="num opacity-80">{n(x)}</span></Chip>
         ))}
         {g && <Chip href={qs({ g: undefined })} active>{g} ✕</Chip>}
       </div>

@@ -2,6 +2,7 @@ import Link from "next/link";
 import { loadPageContext } from "@/data/session";
 import { Card, Chip, Spark, BAND_COLOR } from "@/components/ui";
 import { CsaPanel } from "@/components/CsaPanel";
+import { CompanyScorecard } from "@/components/CompanyScorecard";
 import { StateMap } from "@/components/StateMap";
 import { MapView } from "@/components/MapView";
 import { placePin, type Pin } from "@/components/geo";
@@ -158,6 +159,8 @@ export default async function Companies({ searchParams }: { searchParams: Promis
           <div key={String(l)} className="card p-4"><div className="text-xs font-semibold uppercase text-slate-500">{l}</div><div className="num text-2xl font-extrabold">{v}</div><div className="text-xs text-slate-500">{s}</div></div>
         ))}
       </div>
+
+      {allowed.length > 1 && <CompanyScorecard model={model} allowed={allowed} current={co} />}
 
       <Card title="Carrier snapshot · FMCSA vs ours" right={<span className="text-xs text-slate-500">{snap ? "QCMobile" : "Add FMCSA_WEBKEY"}</span>}>
         <div className="overflow-x-auto"><table className="t"><thead><tr><th></th><th className="text-right">FMCSA</th><th className="text-right">DriverIQ</th><th className="text-right">National avg</th></tr></thead><tbody>

@@ -2,7 +2,6 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { can } from "@/domain/access";
 import { loadPageContext } from "@/data/session";
-import { codeLabel } from "@/data/library";
 import { Card } from "@/components/ui";
 import { createTask, setFindingState } from "../../actions";
 import type { TaskKind } from "@/domain/tasks";

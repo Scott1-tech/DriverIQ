@@ -4,20 +4,25 @@ import type { FleetEvent } from "@/domain/types";
 import { loadPageContext } from "@/data/session";
 import { codeLabel } from "@/data/library";
 import { confirmDriverMatch, confirmRecord, rejectRecord, setDisputeStatus, setLateCause } from "../actions";
+import { CompanySwitch } from "@/components/CompanySwitch";
 import { Card, Chip } from "@/components/ui";
 
 import { I } from "@/components/icons";
 
 const MAX = 100;
-export default async function Review({ searchParams }: { searchParams: Promise<{ tab?: string }> }) {
-  const { tab = "match" } = await searchParams;
+export default async function Review({ searchParams }: { searchParams: Promise<{ tab?: string; co?: string }> }) {
+  const { tab = "match", co } = await searchParams;
   const { model, state, user } = await loadPageContext();
-  const matches = model.events.filter((e) => e.status === "needs_review" || e.status === "unmatched");
-  const faults = model.verified.filter((e) => e.type === "accident" && e.attributes.fault === "pending");
-  const lates = model.verified.filter((e) => e.type === "load" && e.attributes.late && !e.attributes.lateCause);
+  const allowed = user.memberships.map((m) => m.company);
+  const company = allowed.find((c) => c === co);
+  const inCo = (e: FleetEvent) => !company || e.companyId === company;
+  const events = model.events.filter(inCo), verified = model.verified.filter(inCo);
+  const matches = events.filter((e) => e.status === "needs_review" || e.status === "unmatched");
+  const faults = verified.filter((e) => e.type === "accident" && e.attributes.fault === "pending");
+  const lates = verified.filter((e) => e.type === "load" && e.attributes.late && !e.attributes.lateCause);
   // MVR hits, and phone/seatbelt camera events: worth nothing until a person has checked them.
-  const confirms = model.verified.filter((e) => (e.type === "mvr_item" && !e.attributes.mvrVerified) || (e.type === "safety_event" && (e.attributes.behavior === "phone" || e.attributes.behavior === "seatbelt") && !e.attributes.reviewerConfirmed));
-  const disputes = model.verified.filter((e) => e.type === "violation" && e.attributes.dispute === "open");
+  const confirms = verified.filter((e) => (e.type === "mvr_item" && !e.attributes.mvrVerified) || (e.type === "safety_event" && (e.attributes.behavior === "phone" || e.attributes.behavior === "seatbelt") && !e.attributes.reviewerConfirmed));
+  const disputes = verified.filter((e) => e.type === "violation" && e.attributes.dispute === "open");
   const name = (id?: string) => model.drivers.find((d) => d.id === id)?.name ?? "–";
   const tasks = state.tasks ?? [];
   const tabs = [["match", "Unsure matches", matches.length], ["fault", "Accident fault", faults.length], ["late", "Late-load cause", lates.length], ["confirm", "MVR & camera", confirms.length], ["dispute", "Open disputes", disputes.length], ["tasks", "Tasks", tasks.length]] as const;
@@ -25,9 +30,9 @@ export default async function Review({ searchParams }: { searchParams: Promise<{
   const Btn = ({ action, label, ghost, e, allowed = can.decideFault }: { action: () => Promise<void>; label: string; ghost?: boolean; e: FleetEvent; allowed?: typeof can.decideFault }) => !allowed(user, e.companyId) ? null : <form action={action}><button className={`btn ${ghost ? "btn-ghost" : ""} px-3 py-1.5`}>{label}</button></form>;
   return (
     <div className="fade mx-auto max-w-6xl space-y-5">
-      <h1 className="text-2xl font-bold">Review queue</h1>
+      <div className="flex flex-wrap items-center justify-between gap-3"><h1 className="text-2xl font-bold">Review queue</h1><CompanySwitch current={company} base="/review" allowed={allowed} params={{ tab }} /></div>
       <div className="flex items-center gap-2 rounded-xl bg-sky-50 px-4 py-2 text-sm text-sky-800"><I name="lock" size={14} className="mr-1 inline" />Nothing here counts until a person decides</div>
-      <div className="flex gap-2 overflow-x-auto">{tabs.map(([t, l, n]) => <Chip key={t} href={`/review?tab=${t}`} active={tab === t}>{l} <span className="num opacity-70">{n}</span></Chip>)}</div>
+      <div className="flex gap-2 overflow-x-auto">{tabs.map(([t, l, n]) => <Chip key={t} href={`/review?tab=${t}${company ? `&co=${company}` : ""}`} active={tab === t}>{l} <span className="num opacity-70">{n}</span></Chip>)}</div>
       <Card>
         <div className="overflow-x-auto"><table className="t"><tbody>
           {tab === "match" && matches.slice(0, MAX).map((e) => {

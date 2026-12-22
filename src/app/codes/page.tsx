@@ -14,7 +14,7 @@ const CATS = ["Unsafe Driving", "Hours of Service", "Driver Fitness", "Drugs/Alc
 
 export default async function Codes({ searchParams }: { searchParams: Promise<{ q?: string; cat?: string; code?: string }> }) {
   const { q = "", cat, code } = await searchParams;
-  const { model, state, user } = await loadPageContext();
+  const { model, user } = await loadPageContext();
   const viol = model.verified.filter((e) => e.type === "violation");
   const count = (c: string, days: number, offset = 0) => viol.filter((e) => e.code === c && !within(e, model.asOf, offset) && within(e, model.asOf, days + offset)).length;
   const LIB = currentLibrary();
