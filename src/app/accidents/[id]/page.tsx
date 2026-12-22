@@ -27,7 +27,7 @@ export default async function AccidentReview({ params }: { params: Promise<{ id:
   const canDecide = can.decideFault(user, e.companyId);
   return (
     <div className="fade mx-auto max-w-5xl space-y-5">
-      <Link href="/review?tab=fault" className="text-sm text-slate-500">← Review queue</Link>
+      <Link href="/review?tab=fault" className="text-sm text-slate-500">← Review</Link>
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div><h1 className="text-2xl font-bold">{e.attributes.title ?? "Accident"} <span className="font-mono text-base text-slate-500">{e.externalRef}</span></h1>
           <div className="text-sm text-slate-500">{e.occurredAt.slice(0, 10)} · {e.attributes.place ?? e.state ?? "–"} · {d ? <Link href={`/drivers/${d.id}`} className="text-sky-700">{d.name}</Link> : "unmatched"} · {e.unitId ? <Link href={`/trucks/${e.unitId}`} className="text-sky-700"><IT name="truck">{model.unitNo(e.unitId)}</IT></Link> : "–"}</div></div>

@@ -223,6 +223,13 @@ export async function saveCoachingSheet(companyId: string, driverId: string | nu
 export async function insertTask(t: { companyId: string; kind: string; title: string; findingFingerprint?: string; createdBy: string }) {
   const { error } = await db().from("tasks").insert({ company_id: t.companyId, kind: t.kind, title: t.title, finding: t.findingFingerprint ?? null, created_by: t.createdBy }); if (error) throw error;
 }
+export async function insertWorkOrder(w: { id: string; companyId: string; unitId: string; title: string; openedAt: string }) {
+  const { error } = await db().from("work_orders").insert({ id: w.id, company_id: w.companyId, unit_id: w.unitId, title: w.title, opened_at: w.openedAt }); if (error) throw error;
+}
+export async function closeWorkOrder(w: { id: string; companyId: string; closedAt: string }) {
+  const { data, error } = await db().from("work_orders").update({ closed_at: w.closedAt }).eq("id", w.id).eq("company_id", w.companyId).select("id"); if (error) throw error;
+  if (!data?.length) throw new Error("Work order not found");
+}
 export async function insertFindingAction(a: { fingerprint: string; companyId: string; state: string; notUseful: boolean; userId: string }) {
   const { error } = await db().from("finding_actions").insert({ fingerprint: a.fingerprint, company_id: a.companyId, state: a.state, not_useful: a.notUseful, by_user: a.userId }); if (error) throw error;
 }

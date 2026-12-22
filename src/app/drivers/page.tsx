@@ -4,7 +4,10 @@ import { Avatar, MiniBar, ScoreBadge, Trend } from "@/components/ui";
 import { CompanySwitch } from "@/components/CompanySwitch";
 import { driverFacts } from "@/data/stats";
 import { TYPE_LABEL, TYPE_RULE, DEFAULT_TYPE_RULES, type DriverType } from "@/domain/driverTypes";
-import type { CompanyId } from "@/domain/types";
+import { CATEGORY_LABEL, type CompanyId } from "@/domain/types";
+import { can } from "@/domain/access";
+import { mainReason } from "@/domain/explain";
+import { codeLabel } from "@/data/library";
 
 const TYPES = Object.keys(TYPE_LABEL) as DriverType[];
 
@@ -14,6 +17,10 @@ export default async function Drivers({ searchParams }: { searchParams: Promise<
   const { co, type, min, max } = sp;
   const { model, user } = await loadPageContext();
   const allowed = user.memberships.map((m) => m.company);
+  const canAdd = allowed.some((c) => can.logCoaching(user, c));
+  const events = new Map(model.events.map((e) => [e.id, e]));
+  /** The main thing pulling the score down, in words. */
+  const reason = (d: (typeof model.drivers)[number]) => { const r = d.isNew ? null : mainReason(d.result, model.rs, (id) => { const e = events.get(id); return e ? e.attributes.title ?? codeLabel(e.code) : "Harsh braking rate"; }); return r && `${CATEGORY_LABEL[r.category]}: ${r.top.join(", ")}`; };
   const facts = driverFacts(model);
   const base = model.drivers.filter((d) => !co || d.companyId === (co as CompanyId));
   const lo = Number(min ?? 0), hi = Number(max ?? 100);
@@ -34,13 +41,13 @@ export default async function Drivers({ searchParams }: { searchParams: Promise<
           {list.map((d, i) => { const f = facts.get(d.id)!; return (
             <tr key={d.id}>
               <td className="num text-slate-500">{i + 1}</td>
-              <td><Link href={`/drivers/${d.id}`} className="flex items-center gap-3"><Avatar initials={d.initials} size={30} /><div><div className="font-medium">{d.name}</div><div className="text-xs text-slate-500">{d.companyId} · {model.unitNo(d.unitId)}</div></div></Link></td>
+              <td><Link href={`/drivers/${d.id}`} className="flex items-center gap-3"><Avatar initials={d.initials} size={30} /><div><div className="font-medium">{d.name}</div><div className="text-xs text-slate-600">{d.companyId} · truck {model.unitNo(d.unitId)}</div>{d.band !== "good" && reason(d) && <div className="max-w-64 truncate text-xs text-[var(--watch-text)]">{reason(d)}</div>}</div></Link></td>
               <td><div className="flex items-center gap-2"><ScoreBadge score={d.score} /><div className="w-16">{d.score != null && <MiniBar value={d.score} />}</div><Trend delta={d.trend} /></div></td>
               <td><div className="flex max-w-56 flex-wrap gap-1">{f.types.filter((t) => t !== "clean").slice(0, 3).map((t) => <Link key={t} href={q({ type: t })} className="pill bg-slate-100 text-xs text-slate-600">{TYPE_LABEL[t]}</Link>)}{f.types.includes("clean") && <span className="pill bg-green-50 text-xs text-[var(--good)]">Clean</span>}</div></td>
               <td className="num text-right">{f.violations12}</td>
               <td className="num text-right">{f.severe12 ? <b className="text-[var(--act)]">{f.severe12}</b> : 0} · {f.oos12 ? <b className="text-[var(--act)]">{f.oos12}</b> : 0}</td>
               <td className="num text-right">{f.preventable12 ? <b className="text-[var(--act)]">{f.preventable12}</b> : 0} / {f.nonPreventable12}</td>
-              <td className={`num text-right ${f.onTimePct != null && f.onTimePct < 90 ? "font-bold text-[var(--act)]" : ""}`}>{f.onTimePct ?? "–"}%</td>
+              <td className={`num text-right ${f.onTimePct != null && f.onTimePct < 90 ? "font-bold text-[var(--act)]" : ""}`}>{f.onTimePct == null ? "–" : `${f.onTimePct}%`}</td>
               <td className={`num text-right ${f.daysOut >= 28 ? "font-bold text-[var(--watch-text)]" : ""}`}>{f.daysOut}</td>
             </tr>
           ); })}
@@ -51,7 +58,8 @@ export default async function Drivers({ searchParams }: { searchParams: Promise<
 
   return (
     <div className="fade mx-auto max-w-7xl space-y-5">
-      <div className="flex flex-wrap items-center justify-between gap-3"><h1 className="text-2xl font-bold">Drivers</h1><CompanySwitch current={co} base="/drivers" allowed={allowed} /></div>
+      <div className="flex flex-wrap items-center justify-between gap-3"><h1 className="text-2xl font-bold">Drivers</h1>{canAdd && model.drivers.length > 0 && <div className="flex gap-2"><Link href="/add-driver" className="btn btn-ghost min-h-10">Add driver</Link><Link href="/add-driver/upload" className="btn btn-ghost min-h-10">Upload a list</Link></div>}</div>
+      <CompanySwitch current={co} base="/drivers" allowed={allowed} params={{ band, type }} />
       {!model.drivers.length && <div className="card space-y-3 p-8 text-center"><div className="font-semibold">No drivers yet</div><div className="text-sm text-slate-600">Upload your driver list from Excel, or add one driver at a time.</div><div className="flex flex-wrap justify-center gap-2"><Link href="/add-driver/upload" className="btn">Upload driver list</Link><Link href="/add-driver" className="btn btn-ghost">Add one driver</Link></div></div>}
       <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
         {([[undefined, "All", "#0f1e3d"], ["act", "Act · under 70", "var(--act)"], ["watch", "Watch · 70–84", "var(--watch)"], ["good", "Good · 85+", "var(--good)"]] as const).map(([b, l, c]) => (

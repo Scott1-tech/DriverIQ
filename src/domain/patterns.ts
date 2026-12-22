@@ -83,7 +83,8 @@ export function truckRepeats(inputs: PatternInputs, rules: RuleSet): Candidate[]
     const [code, unit] = key.split("|");
     const last = Math.max(...list.map((e) => Date.parse(e.occurredAt)));
     const woClosed = i.workOrdersClosed?.[unit];
-    const quiet = woClosed != null && Date.parse(woClosed) > last; // precision guard
+    // A closing date without a time means "by the end of that day".
+    const quiet = woClosed != null && Date.parse(woClosed) + (woClosed.length === 10 ? DAY : 0) > last; // precision guard
     const firing = !quiet && list.length >= p.minEvents && distinct(list.map((e) => e.driverId)) >= p.minDrivers;
     out.push({ kind: "truck_repeat", keys: { code, unit }, eventIds: list.map((e) => e.id), count: list.length, firing });
   }

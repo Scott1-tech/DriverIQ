@@ -7,6 +7,8 @@ import { scopeRows, type User } from "@/domain/access";
 import { AS_OF as SAMPLE_AS_OF, CSA, CSA_THRESHOLDS, type Driver } from "./seed";
 import type { Dataset } from "./dataset";
 import { codeLabel } from "./library";
+import { explainFinding, plural, type FindingNames } from "@/domain/explain";
+import { hasDate, smallThings } from "@/domain/smallThings";
 import type { AppState } from "./state";
 import { rulesOf } from "./state";
 
@@ -22,7 +24,9 @@ export interface DriverView extends Driver {
 }
 
 export interface Alert {
-  id: string; kind: "driver" | "truck" | "state" | "license"; urgency: "act_now" | "this_week"; title: string; at: string; source: string;
+  id: string; kind: "driver" | "truck" | "state" | "license"; urgency: "act_now" | "this_week";
+  /** Short type, the same for every alert of its kind (used to group). `headline` + `why` say what is wrong in plain words. */
+  title: string; headline: string; why: string; at: string; source: string;
   big: string; unit: string; visual: { type: "squares"; n: number } | { type: "bars"; values: number[] } | { type: "none" };
   action: string; href: string; companyId: CompanyId; finding?: string;
 }
@@ -54,7 +58,7 @@ export type FleetModel = ReturnType<typeof compute>;
 
 export function getModel(s: AppState, user: User, ds: Dataset): FleetModel {
   if (ds.source === "db") return compute(s, user, ds); // live data: always fresh
-  const key = JSON.stringify([s.rules, s.decisions, s.done, s.findings, user.memberships]);
+  const key = JSON.stringify([s.rules, s.decisions, s.done, s.findings, s.workOrders, s.closedOrders, user.memberships]);
   if (!cache.has(key)) { if (cache.size > 50) cache.clear(); cache.set(key, compute(s, user, ds)); }
   return cache.get(key)!;
 }
@@ -123,7 +127,9 @@ function compute(s: AppState, user: User, ds: Dataset) {
   const verified = events.filter((e) => e.status === "verified");
   const inspectionsByState: Record<string, number> = {};
   for (const e of verified) if (e.type === "inspection" && e.state && Date.parse(AS_OF) - Date.parse(e.occurredAt) < rs.patterns.stateHotSpot.windowDays * DAY) inspectionsByState[e.state] = (inspectionsByState[e.state] ?? 0) + 1;
-  const workOrdersClosed = Object.fromEntries(ds.workOrders.filter((w) => w.closedAt).map((w) => [w.unitId, w.closedAt!]));
+  const workOrders = [...ds.workOrders, ...s.workOrders].map((w) => ({ ...w, closedAt: s.closedOrders[w.id] ?? w.closedAt }));
+  const workOrdersClosed: Record<string, string> = {}; // latest closing date per truck
+  for (const w of workOrders) if (w.closedAt && w.closedAt > (workOrdersClosed[w.unitId] ?? "")) workOrdersClosed[w.unitId] = w.closedAt;
   const scoreHistory = Object.fromEntries(views.map((v) => [v.id, [{ at: new Date(Date.parse(AS_OF) - 30 * DAY).toISOString(), score: v.score30 }, { at: AS_OF, score: v.score }].filter((x): x is { at: string; score: number } => x.score != null)]));
   const behaviorMiles = Object.fromEntries(views.map((v) => [v.id, Math.round(v.miles / 26)]));
   const csa = ds.source === "db" ? ds.csa.filter((c) => user.memberships.some((m) => m.company === c.company)) : CSA.filter((c) => user.memberships.some((m) => m.company === c.company)).map((c) => ({ ...c, threshold: CSA_THRESHOLDS[c.basic] }));
@@ -133,10 +139,25 @@ function compute(s: AppState, user: User, ds: Dataset) {
   const allFindings = store.all();
   const findings = allFindings.filter((f) => f.state === "open" || f.state === "acknowledged");
 
-  const alerts = buildAlerts(AS_OF, views, verified, findings.filter((f) => f.state === "open"), new Map(units.map((u) => [u.id, u.number])), rs);
   const unitLedger = verified.flatMap((e) => evaluateEvent(e, rs, { asOf: AS_OF }).filter((l) => l.target === "unit").map((l) => ({ ...l, unitId: e.unitId!, event: e })));
   const unitNumber = new Map(units.map((u) => [u.id, u.number]));
+  const viewById = new Map(views.map((v) => [v.id, v])), eventById = new Map(verified.map((e) => [e.id, e]));
+  const names: FindingNames = {
+    asOf: AS_OF, driver: (id) => viewById.get(id)?.name ?? "Unknown driver", truck: (id) => unitNumber.get(id) ?? "–", code: codeLabel,
+    csaLine: (company, basic) => csa.find((c) => c.company === company && c.basic === basic)?.threshold ?? CSA_THRESHOLDS[basic] ?? 65,
+    score: (id) => ({ before: viewById.get(id)?.score30 ?? null, now: viewById.get(id)?.score ?? null }),
+  };
+  /** Headline, one-line reason and full answer sheet of a finding. */
+  const explain = (f: Finding) => explainFinding(f, f.eventIds.map((id) => eventById.get(id)).filter((e): e is FleetEvent => !!e), rs, names);
+  const alerts = buildAlerts(AS_OF, views, verified, findings.filter((f) => f.state === "open"), unitNumber, rs, explain, new Set(workOrders.filter((w) => !w.closedAt).map((w) => w.unitId)));
+  // Trucks already alerted, or repaired since their last fault, are not "one step away".
+  const handledTrucks = new Set(allFindings.filter((f) => f.kind === "truck_repeat").map((f) => `${f.keys.unit}|${f.keys.code}`));
+  const lastFault = new Map<string, string>();
+  for (const e of verified) if (e.type === "violation" && e.unitId) { const k = `${e.unitId}|${e.code}`; if (e.occurredAt > (lastFault.get(k) ?? "")) lastFault.set(k, e.occurredAt); }
+  for (const [k, at] of lastFault) if ((workOrdersClosed[k.split("|")[0]] ?? "") >= at.slice(0, 10)) handledTrucks.add(k);
+  const small = smallThings({ events: verified, drivers: views, truck: names.truck, code: codeLabel, handledTrucks, asOf: AS_OF }, rs).filter((x) => !s.done.includes(x.id));
   return {
+    explain, small,
     /** Truck number people know ("1003") for an internal id. */
     unitNo: (id?: string) => (id ? unitNumber.get(id) ?? "–" : "–"),
     /** One part of a pattern (driver, truck, code, state…) in words people know, never an internal id. */
@@ -146,10 +167,10 @@ function compute(s: AppState, user: User, ds: Dataset) {
     /** Share of findings marked "Not useful", per pattern kind (0–1). */
     falseAlarm: store.falseAlarmRates(),
     /** The reference date for every age/window calculation ("today"). */
-    asOf: AS_OF, source: ds.source, workOrders: ds.workOrders, notes: ds.notes, homeTrips: ds.homeTrips.filter((h) => drivers.some((d) => d.id === h.driverId)), rs, events, verified, drivers: views, units, findings, alerts: alerts.filter((a) => !s.done.includes(a.id)), doneCount: alerts.filter((a) => s.done.includes(a.id)).length, unitLedger, csa, fleetRates };
+    asOf: AS_OF, source: ds.source, workOrders, notes: ds.notes, homeTrips: ds.homeTrips.filter((h) => drivers.some((d) => d.id === h.driverId)), rs, events, verified, drivers: views, units, findings, alerts: alerts.filter((a) => !s.done.includes(a.id)), doneCount: alerts.filter((a) => s.done.includes(a.id)).length, unitLedger, csa, fleetRates };
 }
 
-function buildAlerts(AS_OF: string, views: DriverView[], verified: FleetEvent[], findings: Finding[], unitNumbers: Map<string, string>, rs: RuleSet): Alert[] {
+function buildAlerts(AS_OF: string, views: DriverView[], verified: FleetEvent[], findings: Finding[], unitNumbers: Map<string, string>, rs: RuleSet, explain: (f: Finding) => { headline: string; why: string }, inRepair: Set<string>): Alert[] {
   const out: Alert[] = [];
   const dv = new Map(views.map((v) => [v.id, v]));
   const recent = (e: FleetEvent, days: number) => Date.parse(AS_OF) - Date.parse(e.occurredAt) < days * DAY;
@@ -158,18 +179,19 @@ function buildAlerts(AS_OF: string, views: DriverView[], verified: FleetEvent[],
     const d = e.driverId ? dv.get(e.driverId) : undefined;
     if (!d || !recent(e, 30)) continue;
     if (e.type === "accident" && e.attributes.fault === "preventable")
-      out.push({ id: `acc-${e.id}`, kind: "driver", urgency: "act_now", title: "Preventable accident", at: e.occurredAt, source: "Claims", big: d.name.split(" ")[0], unit: `${d.score ?? "New"} score`, visual: { type: "bars", values: d.monthly.slice(-6).map((m) => m.score ?? 0) }, action: "Open review", href: `/drivers/${d.id}`, companyId: d.companyId });
+      out.push({ id: `acc-${e.id}`, kind: "driver", urgency: "act_now", title: "Preventable accident", headline: `${d.name}: preventable accident`, why: `${e.attributes.place ?? e.externalRef}. ${e.attributes.injury ? "Someone was hurt. " : ""}${d.score == null ? "New driver, no score yet." : `Score is now ${d.score}.`}`, at: e.occurredAt, source: "Claims", big: d.name.split(" ")[0], unit: `${d.score ?? "New"} score`, visual: { type: "bars", values: d.monthly.slice(-6).map((m) => m.score ?? 0) }, action: "Open review", href: `/proof/${e.id}`, companyId: d.companyId });
     if (e.type === "violation" && e.attributes.oos && !isTruckFault(e, rs) && e.attributes.dispute !== "open")
-      out.push({ id: `oos-${e.id}`, kind: "driver", urgency: "act_now", title: "Driver out-of-service", at: e.occurredAt, source: "FMCSA", big: d.name.split(" ")[0], unit: `${e.code}`, visual: { type: "squares", n: 1 }, action: "Open review", href: `/drivers/${d.id}`, companyId: d.companyId });
+      out.push({ id: `oos-${e.id}`, kind: "driver", urgency: "act_now", title: "Driver out-of-service", headline: `${d.name}: put out of service`, why: `${codeLabel(e.code)}${e.state ? ` in ${e.state}` : ""}, inspection ${e.externalRef}.`, at: e.occurredAt, source: "FMCSA", big: d.name.split(" ")[0], unit: `${e.code}`, visual: { type: "squares", n: 1 }, action: "Open review", href: `/proof/${e.id}`, companyId: d.companyId });
     if (e.type === "mvr_item" && e.attributes.mvrSeverity === "major" && e.attributes.mvrVerified)
-      out.push({ id: `mvr-${e.id}`, kind: "license", urgency: "act_now", title: "MVR major violation", at: e.occurredAt, source: "SambaSafety", big: d.name.split(" ")[0], unit: "major MVR hit", visual: { type: "squares", n: 1 }, action: "Open review", href: `/drivers/${d.id}`, companyId: d.companyId });
+      out.push({ id: `mvr-${e.id}`, kind: "license", urgency: "act_now", title: "MVR major violation", headline: `${d.name}: major license violation`, why: `${e.attributes.title ?? "Major violation"} on the license record.`, at: e.occurredAt, source: "SambaSafety", big: d.name.split(" ")[0], unit: "major MVR hit", visual: { type: "squares", n: 1 }, action: "Open review", href: `/proof/${e.id}`, companyId: d.companyId });
   }
   for (const d of views) {
     for (const [doc, date] of [["CDL", d.cdlExpires], ["Medical card", d.medExpires]] as const) {
       const days = Math.ceil((Date.parse(date) - Date.parse(AS_OF)) / DAY);
-      if (days <= 30)
+      if (hasDate(date) && days <= 30)
         // 30 / 14 / 7 days are separate alerts, and a renewed document starts over (the date is part of the id).
-        out.push({ id: `exp-${doc}-${d.id}-${date}-${days <= 7 ? 7 : days <= 14 ? 14 : 30}`, kind: "license", urgency: days <= 7 ? "act_now" : "this_week", title: days < 0 ? `${doc} expired` : `${doc} expiring`, at: AS_OF, source: "Documents", big: `${Math.abs(days)}`, unit: `${days < 0 ? "days ago" : "days"} · ${d.name}`, visual: { type: "none" }, action: "Request renewal", href: `/drivers/${d.id}?tab=documents`, companyId: d.companyId });
+        out.push({ id: `exp-${doc}-${d.id}-${date}-${days <= 7 ? 7 : days <= 14 ? 14 : 30}`, kind: "license", urgency: days <= 7 ? "act_now" : "this_week", title: days < 0 ? `${doc} expired` : `${doc} expiring`,
+          headline: `${d.name}: ${doc === "CDL" ? "CDL" : "medical card"} ${days < 0 ? `expired ${plural(-days, "day")} ago` : days === 0 ? "expires today" : `expires in ${plural(days, "day")}`}`, why: days < 0 ? "This driver can't legally drive until it is renewed." : "After that date this driver can't legally drive.", at: AS_OF, source: "Documents", big: `${Math.abs(days)}`, unit: `${days < 0 ? "days ago" : "days"} · ${d.name}`, visual: { type: "none" }, action: "Request renewal", href: `/drivers/${d.id}?tab=documents`, companyId: d.companyId });
     }
   }
   // Pattern findings
@@ -177,24 +199,25 @@ function buildAlerts(AS_OF: string, views: DriverView[], verified: FleetEvent[],
     const first = verified.find((e) => e.id === f.eventIds[0]);
     const companyId = (first?.companyId ?? (f.keys.company as CompanyId)) || "PTG";
     // "Done" silences a finding until its count grows by another step (alertStep), then it alerts again.
-    const base = { id: `f-${f.fingerprint}#${Math.floor(f.count / Math.max(1, rs.patterns.alertStep))}`, at: AS_OF, finding: f.fingerprint, companyId };
+    const { headline, why } = explain(f);
+    const base = { id: `f-${f.fingerprint}#${Math.floor(f.count / Math.max(1, rs.patterns.alertStep))}`, at: AS_OF, finding: f.fingerprint, companyId, headline, why, href: `/findings/${encodeURIComponent(f.fingerprint)}` };
     if (f.kind === "state_hot_spot")
-      out.push({ ...base, kind: "state", urgency: "this_week", title: `Hot spot · ${f.keys.state}`, source: "Pattern", big: `${f.count}`, unit: `${codeLabel(f.keys.code)} in ${f.keys.state}`, visual: { type: "squares", n: f.count }, action: "Warn drivers", href: `/findings/${encodeURIComponent(f.fingerprint)}` });
+      out.push({ ...base, kind: "state", urgency: "this_week", title: `Hot spot · ${f.keys.state}`, source: "Pattern", big: `${f.count}`, unit: `${codeLabel(f.keys.code)} in ${f.keys.state}`, visual: { type: "squares", n: f.count }, action: "Warn drivers" });
     else if (f.kind === "truck_repeat" && unitNumbers.has(f.keys.unit))
-      out.push({ ...base, kind: "truck", urgency: "act_now", title: `Truck ${unitNumbers.get(f.keys.unit)} repeat`, source: "Pattern", big: `${f.count}`, unit: `${codeLabel(f.keys.code)} violations`, visual: { type: "squares", n: f.count }, action: "Open work order", href: `/trucks/${f.keys.unit}` });
+      out.push({ ...base, kind: "truck", urgency: "act_now", title: `Truck ${unitNumbers.get(f.keys.unit)} repeat`, source: "Pattern", big: `${f.count}`, unit: `${codeLabel(f.keys.code)} violations`, visual: { type: "squares", n: f.count }, action: inRepair.has(f.keys.unit) ? "Finish the repair" : "Open work order" });
     else if (f.kind === "driver_repeat" && dv.get(f.keys.driver)) {
       const d = dv.get(f.keys.driver)!;
-      out.push({ ...base, kind: "driver", urgency: "this_week", title: "Repeat violation", source: "Pattern", big: `${f.count}×`, unit: `${f.keys.group} · ${d.name}`, visual: { type: "squares", n: f.count }, action: "Start coaching", href: `/drivers/${d.id}` });
+      out.push({ ...base, kind: "driver", urgency: "this_week", title: "Repeat violation", source: "Pattern", big: `${f.count}×`, unit: `${f.keys.group} · ${d.name}`, visual: { type: "squares", n: f.count }, action: "Start coaching" });
     } else if (f.kind === "score_drop" && dv.get(f.keys.driver)) {
       const d = dv.get(f.keys.driver)!;
-      out.push({ ...base, kind: "driver", urgency: d.band === "act" ? "act_now" : "this_week", title: "Score drop", source: "Score", big: `−${f.count}`, unit: `points · ${d.name}`, visual: { type: "bars", values: d.monthly.slice(-6).map((m) => m.score ?? 0) }, action: d.band === "act" ? "Open review" : "Start coaching", href: `/drivers/${d.id}` });
+      out.push({ ...base, kind: "driver", urgency: d.band === "act" ? "act_now" : "this_week", title: "Score drop", source: "Score", big: `−${f.count}`, unit: `points · ${d.name}`, visual: { type: "bars", values: d.monthly.slice(-6).map((m) => m.score ?? 0) }, action: d.band === "act" ? "Open review" : "Start coaching" });
     } else if (f.kind === "fleet_trend")
-      out.push({ ...base, kind: "state", urgency: "this_week", title: `${f.keys.company} code trend`, source: "Pattern", big: `${f.count}`, unit: `${codeLabel(f.keys.code)} in 30d`, visual: { type: "squares", n: f.count }, action: "Toolbox talk", href: `/findings/${encodeURIComponent(f.fingerprint)}` });
+      out.push({ ...base, kind: "state", urgency: "this_week", title: `${f.keys.company} code trend`, source: "Pattern", big: `${f.count}`, unit: `${codeLabel(f.keys.code)} in 30d`, visual: { type: "squares", n: f.count }, action: "Toolbox talk" });
     else if (f.kind === "csa_line")
-      out.push({ ...base, kind: "state", urgency: f.count >= (CSA_THRESHOLDS[f.keys.basic] ?? 65) ? "act_now" : "this_week", title: `CSA · ${f.keys.basic}`, source: "FMCSA", big: `${f.count}%`, unit: `${f.keys.company} percentile`, visual: { type: "bars", values: [f.count, CSA_THRESHOLDS[f.keys.basic]] }, action: "Safety plan", href: `/companies?c=${f.keys.company}&basic=${encodeURIComponent(f.keys.basic)}#csa` });
+      out.push({ ...base, kind: "state", urgency: f.count >= (CSA_THRESHOLDS[f.keys.basic] ?? 65) ? "act_now" : "this_week", title: `CSA · ${f.keys.basic}`, source: "FMCSA", big: `${f.count}%`, unit: `${f.keys.company} percentile`, visual: { type: "bars", values: [f.count, CSA_THRESHOLDS[f.keys.basic]] }, action: "Safety plan" });
     else if (f.kind === "behavior_spike" && dv.get(f.keys.driver)) {
       const d = dv.get(f.keys.driver)!;
-      out.push({ ...base, kind: "driver", urgency: "this_week", title: "Behaviour spike", source: "Samsara", big: `${f.count}`, unit: `${f.keys.behavior} · ${d.name}`, visual: { type: "squares", n: f.count }, action: "Coach with video", href: `/drivers/${d.id}` });
+      out.push({ ...base, kind: "driver", urgency: "this_week", title: "Behaviour spike", source: "Samsara", big: `${f.count}`, unit: `${f.keys.behavior} · ${d.name}`, visual: { type: "squares", n: f.count }, action: "Coach with video" });
     }
   }
   return out.sort((a, b) => (a.urgency === b.urgency ? b.at.localeCompare(a.at) : a.urgency === "act_now" ? -1 : 1));

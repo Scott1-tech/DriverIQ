@@ -22,8 +22,8 @@ import * as repo from "@/db/repo";
 /** Demo mode only: live mode keeps everything in the database. */
 async function save(s: AppState) {
   if (isAuthConfigured()) return refresh();
-  const { notes, history, decisions, done, role, companies, rules, tasks, findings } = s;
-  const size = (n: number) => packState({ notes: notes.slice(0, n), history: history.slice(0, n), decisions, done, role, companies, rules, tasks: tasks.slice(0, n), findings });
+  const { notes, history, decisions, done, role, companies, rules, tasks, findings, workOrders, closedOrders } = s;
+  const size = (n: number) => packState({ notes: notes.slice(0, n), history: history.slice(0, n), decisions, done, role, companies, rules, tasks: tasks.slice(0, n), findings, workOrders, closedOrders });
   const packed = size(30) ?? size(10) ?? size(3);
   if (!packed) throw new Error("Demo storage is full. Press Reset demo in Settings.");
   (await cookies()).set(COOKIE, packed, { path: "/", httpOnly: true, sameSite: "lax", secure: true, maxAge: 60 * 60 * 24 * 30 });
@@ -79,7 +79,8 @@ export async function signOut() {
 export async function markAlertDone(input: { alertId: string }) {
   const { alertId } = z.object({ alertId: z.string().min(1).max(200) }).parse(input);
   const { user, live, model } = await (await import("@/data/session")).loadPageContext();
-  const alert = model.alerts.find((x) => x.id === alertId); // only alerts this user can see
+  const minor = model.small.find((x) => x.id === alertId && x.checkable);
+  const alert = model.alerts.find((x) => x.id === alertId) ?? (minor && { ...minor, urgency: "small" }); // only what this user can see
   if (!alert) return refresh(); // already done, or no longer true
   if (!can.assignCause(user, alert.companyId)) throw new Error("Read only");
   if (live) { await repo.markAlertDone(alert, user.id); return refresh(); }
@@ -312,6 +313,35 @@ export async function createTask(input: z.input<typeof TaskInput>) {
   const s = await getState();
   s.tasks.unshift({ at: new Date().toISOString(), kind: t.kind, title: t.title, finding: t.findingFingerprint });
   audit(s, `Task · ${t.kind} · ${t.title}`);
+  await save(s);
+}
+
+// ── shop work orders ─────────────────────────────────────────────────────────
+/** Opens a work order for a truck. Closing it after the last fault is what clears a repeat-fault alert. */
+export async function openWorkOrder(input: { unitId: string; title: string }) {
+  const { unitId, title } = z.object({ unitId: z.string().min(1).max(80), title: z.string().min(2).max(160) }).parse(input);
+  const { user, live, model } = await (await import("@/data/session")).loadPageContext();
+  const unit = model.units.find((u) => u.id === unitId); // only trucks this user can see
+  if (!unit || !can.logCoaching(user, unit.companyId)) throw new Error("Not allowed");
+  if (model.workOrders.some((w) => w.unitId === unitId && w.title === title && !w.closedAt)) return refresh(); // double click
+  const order = { id: `WO-${crypto.randomUUID().slice(0, 8).toUpperCase()}`, unitId, title, openedAt: model.asOf.slice(0, 10) };
+  if (live) { await repo.insertWorkOrder({ ...order, companyId: unit.companyId }); await repo.auditRow(user.id, unit.companyId, `Work order opened · ${order.id} · truck ${unit.number}`); return refresh(); }
+  const s = await getState();
+  s.workOrders.push(order);
+  audit(s, `Work order opened · ${order.id}`);
+  await save(s);
+}
+export async function closeWorkOrder(input: { id: string }) {
+  const { id } = z.object({ id: z.string().min(1).max(80) }).parse(input);
+  const { user, live, model } = await (await import("@/data/session")).loadPageContext();
+  const order = model.workOrders.find((w) => w.id === id), unit = model.units.find((u) => u.id === order?.unitId);
+  if (!order || !unit || !can.logCoaching(user, unit.companyId)) throw new Error("Not allowed");
+  if (order.closedAt) return refresh();
+  const closedAt = model.asOf.slice(0, 10);
+  if (live) { await repo.closeWorkOrder({ id, companyId: unit.companyId, closedAt }); await repo.auditRow(user.id, unit.companyId, `Work order closed · ${id} · truck ${unit.number}`); return refresh(); }
+  const s = await getState();
+  s.closedOrders[id] = closedAt;
+  audit(s, `Work order closed · ${id}`);
   await save(s);
 }
 

@@ -1,7 +1,10 @@
 import type { Metadata, Viewport } from "next";
 import { headers } from "next/headers";
 import "./globals.css";
+import { Suspense } from "react";
 import { Nav } from "@/components/Nav";
+import { SectionTabs } from "@/components/SectionTabs";
+import { openDecision } from "@/domain/explain";
 import { LiveRefresh } from "@/components/LiveRefresh";
 import { loadLayoutContext } from "@/data/session";
 import { ROLE_LABEL } from "@/data/state";
@@ -42,13 +45,12 @@ export default async function RootLayout({ children }: { children: React.ReactNo
     );
   }
   const { model, state, user } = ctx;
-  const review = model.events.filter((e) => e.status === "needs_review" || e.status === "unmatched").length
-    + model.verified.filter((e) => (e.type === "accident" && e.attributes.fault === "pending") || (e.type === "load" && e.attributes.late && !e.attributes.lateCause) || (e.type === "violation" && e.attributes.dispute === "open")).length;
+  const review = model.events.filter((e) => openDecision(e)).length;
   return (
     <html lang="en">
       <body className="lg:flex">
-        <Nav alertCount={model.alerts.filter((a) => a.urgency === "act_now").length} reviewCount={review} roleLabel={ROLE_LABEL[state.role]} admin={canManageTeam(user)} />
-        <main className="min-w-0 flex-1 p-4 sm:p-6 lg:p-8">{children}</main>
+        <Nav alertCount={model.alerts.filter((a) => a.urgency === "act_now").length} reviewCount={review} roleLabel={ROLE_LABEL[state.role]} />
+        <main className="min-w-0 flex-1 p-4 pb-24 sm:p-6 sm:pb-24 lg:p-8"><Suspense><SectionTabs admin={canManageTeam(user)} /></Suspense>{children}</main>
         <LiveRefresh />
       </body>
     </html>
