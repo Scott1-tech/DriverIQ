@@ -45,7 +45,9 @@ export type DisputeStatus = "open" | "won" | "lost";
 
 export interface EventAttributes {
   severity?: number; // CSA severity 1-10
-  oos?: boolean; // driver out-of-service
+  oos?: boolean; // out-of-service
+  /** Plate (or VIN) of the trailer, when the violation was on the trailer and not on the truck. */
+  trailer?: string;
   level?: number; // inspection level
   violationCount?: number; // for inspections
   fault?: Fault;

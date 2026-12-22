@@ -39,7 +39,19 @@ export const CRASH_TYPES_V1 = [
 /** A versioned code library + crash-type list. Pure data: callers pass it in (no module state). */
 export interface CodeLibrary { version: number; codes: CodeEntry[]; crashTypes: string[] }
 export const BUILT_IN_LIBRARY: CodeLibrary = { version: 1, codes: CODE_LIBRARY_V1, crashTypes: [...CRASH_TYPES_V1] };
-export const findCode = (library: CodeLibrary, code?: string) => library.codes.find((c) => c.code === code);
+/** The exact code, else the closest rule it belongs to: FMCSA cites 393.75A3-TAOL where the library has 393.75A3 or 393.75. 393.95 is not 393.9. */
+export function findCode(library: CodeLibrary, code?: string): CodeEntry | undefined {
+  if (!code) return undefined;
+  const exact = library.codes.find((c) => c.code === code);
+  if (exact) return exact;
+  const full = normalizeCode(code);
+  let best: CodeEntry | undefined, length = 0;
+  for (const c of library.codes) {
+    const n = normalizeCode(c.code);
+    if (n.length > length && full.startsWith(n) && (/[a-z]$/.test(n) || !/^\d/.test(full.slice(n.length)))) { best = c; length = n.length; }
+  }
+  return best;
+}
 
 export const BASICS = ["Unsafe Driving", "Hours of Service", "Vehicle Maintenance", "Driver Fitness", "Drugs/Alcohol"] as const;
 /** CSA category of a code: library first, else by CFR part. */

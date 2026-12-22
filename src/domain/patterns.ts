@@ -77,7 +77,7 @@ export function stateHotSpots(inputs: PatternInputs, rules: RuleSet): Candidate[
 export function truckRepeats(inputs: PatternInputs, rules: RuleSet): Candidate[] {
   const i = inputs, rs = rules;
   const p = rs.patterns.truckRepeat;
-  const vs = verifiedViolations(i.events).filter((e) => e.unitId && isTruckFault(e, rs) && within(e, i.asOf, p.windowDays));
+  const vs = verifiedViolations(i.events).filter((e) => e.unitId && !e.attributes.trailer && isTruckFault(e, rs) && within(e, i.asOf, p.windowDays));
   const out: Candidate[] = [];
   for (const [key, list] of groupBy(vs, (e) => `${e.code}|${e.unitId}`)) {
     const [code, unit] = key.split("|");
@@ -177,7 +177,7 @@ export function groupsForEvent(event: FleetEvent, rules: RuleSet): string[] {
   const g: string[] = [];
   if (e.type === "violation") {
     if (e.state) g.push(`state_hot_spot|${e.code}|${e.state}`);
-    if (e.unitId && isTruckFault(e, rs)) g.push(`truck_repeat|${e.code}|${e.unitId}`);
+    if (e.unitId && !e.attributes.trailer && isTruckFault(e, rs)) g.push(`truck_repeat|${e.code}|${e.unitId}`);
     if (e.driverId) g.push(`driver_repeat|${codeGroup(e.code)}|${e.driverId}`);
     g.push(`fleet_trend|${e.code}|${e.companyId}`);
   }

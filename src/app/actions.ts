@@ -134,7 +134,16 @@ export async function confirmDriverMatch(input: z.input<typeof MatchInput>) {
   if (!can.decideFault(user, companyId)) throw new Error("Not allowed to confirm matches");
   if ((await companyOfDriver(driverId, live)) !== companyId) throw new Error("Driver belongs to another company");
   if (live) { await repo.recordDriverMatch({ eventId, companyId, driverId }); return refresh(); }
-  await recordDemoDecision(eventId, { match: driverId }, `Match confirmed · ${eventId} → ${driverId}`);
+  for (const id of waitingWith(eventId)) await recordDemoDecision(id, { match: driverId }, `Match confirmed · ${id} → ${driverId}`);
+}
+/** The "Another driver" list on Review. */
+export async function pickDriver(eventId: string, form: FormData) {
+  await confirmDriverMatch({ eventId, driverId: String(form.get("driverId") ?? "") });
+}
+/** Sample data: every waiting line of the same inspection. */
+function waitingWith(eventId: string): string[] {
+  const e = SEED.events.find((x) => x.id === eventId);
+  return SEED.events.filter((x) => x.id === eventId || (e && x.companyId === e.companyId && x.source === e.source && x.externalRef === e.externalRef && (x.status === "unmatched" || x.status === "needs_review"))).map((x) => x.id);
 }
 
 export async function rejectRecord(input: { eventId: string }) {
@@ -143,7 +152,7 @@ export async function rejectRecord(input: { eventId: string }) {
   const companyId = await companyOfEvent(eventId, live);
   if (!can.decideFault(user, companyId)) throw new Error("Not allowed to reject records");
   if (live) { await repo.recordRejection({ eventId, companyId }); return refresh(); }
-  await recordDemoDecision(eventId, { reject: true }, `Record rejected · ${eventId}`);
+  for (const id of waitingWith(eventId)) await recordDemoDecision(id, { reject: true }, `Record rejected · ${id}`);
 }
 
 const ReviewSchema = z.object({ decision: z.enum(["preventable", "non_preventable", "pending"]), reason: z.string().trim().min(10, "Reason: at least 10 characters").max(1000), crashType: z.string().max(120).optional() });

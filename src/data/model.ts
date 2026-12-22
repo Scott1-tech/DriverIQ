@@ -142,7 +142,7 @@ function compute(s: AppState, user: User, ds: Dataset) {
   const allFindings = store.all();
   const findings = allFindings.filter((f) => f.state === "open" || f.state === "acknowledged");
 
-  const unitLedger = verified.flatMap((e) => evaluateEvent(e, rs, { asOf: AS_OF }).filter((l) => l.target === "unit").map((l) => ({ ...l, unitId: e.unitId!, event: e })));
+  const unitLedger = verified.filter((e) => !e.attributes.trailer).flatMap((e) => evaluateEvent(e, rs, { asOf: AS_OF }).filter((l) => l.target === "unit").map((l) => ({ ...l, unitId: e.unitId!, event: e })));
   const unitNumber = new Map(units.map((u) => [u.id, u.number]));
   const viewById = byId, eventById = new Map(verified.map((e) => [e.id, e]));
   const names: FindingNames = {

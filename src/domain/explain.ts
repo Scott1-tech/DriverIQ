@@ -115,7 +115,7 @@ export function explainEvent(e: FleetEvent, rules: RuleSet, asOf: IsoDateTime, n
     safety_event: `${names.title} on ${on}${a.mphOver ? `, ${a.mphOver} mph over` : ""}${a.durationSec ? ` for ${a.durationSec} seconds` : ""}.`,
   }[e.type];
   const fault = e.status !== "verified" ? null
-    : e.type === "violation" ? (truckFault ? `The truck${names.truck ? ` (${names.truck})` : ""}. ${who} loses no points.` : `${who}. This kind of violation is in the driver's control.`)
+    : e.type === "violation" ? (truckFault ? `The ${e.attributes.trailer ? `trailer (${e.attributes.trailer})` : `truck${names.truck ? ` (${names.truck})` : ""}`}. ${who} loses no points.` : `${who}. This kind of violation is in the driver's control.`)
     : e.type === "accident" ? (a.fault === "preventable" ? `${who}: ruled preventable.` : a.fault === "non_preventable" ? "Not the driver: ruled not preventable." : "Not decided yet.")
     : e.type === "load" ? (a.lateCause ? `Caused by ${CAUSE[a.lateCause]}.` : "Not decided yet.") : null;
   const driver = total(e, rules, asOf, "driver"), unit = total(e, rules, asOf, "unit");
@@ -124,7 +124,7 @@ export function explainEvent(e: FleetEvent, rules: RuleSet, asOf: IsoDateTime, n
     { label: "What happened", text: happened },
     ...(lines.length ? [{ label: counted ? "Why it counts" : "Why it doesn't count", text: lines.filter((l) => l.counted === counted).map((l) => explainLine(l, e, rules, asOf)).join(" ") }] : []),
     ...(fault ? [{ label: "Whose fault", text: fault }] : []),
-    { label: driver > 0 ? "What it earns" : "What it costs", text: driver ? `${signed(driver)} for ${who === "The driver" ? "the driver" : who}.` : unit ? `${signed(unit)} on the truck. Nothing for the driver.` : "Nothing." },
+    { label: driver > 0 ? "What it earns" : "What it costs", text: driver ? `${signed(driver)} for ${who === "The driver" ? "the driver" : who}.` : unit ? `${signed(unit)} on the ${e.attributes.trailer ? "trailer" : "truck"}. Nothing for the driver.` : "Nothing." },
     ...(counted ? [{ label: "When it changes", text: explainNextChange(e, rules, asOf) ?? "No change expected." }] : []),
   ];
 }
@@ -208,6 +208,16 @@ export function explainFinding(f: Finding, events: FleetEvent[], rules: RuleSet,
         null, "No driver points. Over the line, FMCSA can send warning letters and inspect you more often.", `When it falls below ${line - p.csaLine.margin}%. FMCSA updates this monthly.`);
     }
   }
+}
+
+/** Open decisions as questions: all waiting lines of one inspection are one "who was the driver?". */
+export function questions(waiting: FleetEvent[]): FleetEvent[][] {
+  const by = new Map<string, FleetEvent[]>();
+  for (const e of waiting) {
+    const key = openDecision(e)?.tab === "match" ? `${e.companyId}|${e.source}|${e.externalRef}` : e.id;
+    (by.get(key) ?? by.set(key, []).get(key)!).push(e);
+  }
+  return [...by.values()];
 }
 
 // ── decisions and scores ─────────────────────────────────────────────────────

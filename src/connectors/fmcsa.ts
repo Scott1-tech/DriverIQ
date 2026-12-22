@@ -2,11 +2,12 @@
  * FMCSA connector.
  *  - QCMobile API (needs free FMCSA_WEBKEY): carrier census, BASICs, OOS.
  *  - data.transportation.gov (Socrata, public): roadside inspections + violations by DOT.
- *    Dataset ids are set by env (FMCSA_INSPECTIONS_DATASET / FMCSA_VIOLATIONS_DATASET).
+ *    No key needed. Dataset ids are below; FMCSA_DS_* overrides them.
  */
 import { z } from "zod";
 import { CARRIERS } from "@/domain/companies";
 import type { CompanyId } from "@/domain/types";
+import { cleanTruckNumber } from "@/domain/trucks";
 import { getJson } from "./http";
 import { type CanonicalEvent, type Connector, type RawRecord, type SyncContext, now } from "./types";
 
@@ -78,17 +79,19 @@ export function normalizeViolation(company: CompanyId, row: Record<string, strin
   return {
     companyId: company, type: "violation", code: String(code).trim(), source: "fmcsa", externalRef: String(insp),
     occurredAt: fmcsaDate(date), state: (row.report_state ?? row.state ?? "").slice(0, 2) || undefined,
-    status: "unmatched", attributes: { severity: Number(row.severity_weight ?? row.severity) || undefined, matchHints: { vin: row.vin ?? row.vehicle_id_number, plate: row.license_plate ?? row.unit_license, reportNumber: String(insp) }, oos: /^(y|true|1)$/i.test(row.oos ?? row.oos_indicator ?? ""), title: row.viol_desc ?? row.description },
+    status: "unmatched", attributes: { severity: Number(row.severity_weight ?? row.severity) || undefined, matchHints: { vin: row.vin ?? row.vehicle_id_number, plate: row.license_plate ?? row.unit_license, reportNumber: String(insp) }, oos: /^(y|true|1)$/i.test(row.out_of_service_indicator ?? row.oos ?? row.oos_indicator ?? ""), title: row.viol_desc ?? row.description },
   };
 }
 
+/** Change this when normalizeInspection reads more from the same record: every inspection is then read again once. */
+const FORMAT = "v2";
 /** DOT Open Data Portal datasets (section 9b). Override ids/columns by env if FMCSA changes them. */
 export const DATASETS = {
-  inspections: process.env.FMCSA_DS_INSPECTIONS ?? "fx4q-ay7w",
-  violations: process.env.FMCSA_DS_VIOLATIONS ?? process.env.FMCSA_VIOLATIONS_DATASET ?? "876r-jsdb",
-  units: process.env.FMCSA_DS_UNITS ?? "wt8s-2hbx",
-  citations: process.env.FMCSA_DS_CITATIONS ?? "qbt8-7vic",
-  census: process.env.FMCSA_DS_CENSUS ?? "az4n-8mr2",
+  inspections: process.env.FMCSA_DS_INSPECTIONS || "fx4q-ay7w",
+  violations: process.env.FMCSA_DS_VIOLATIONS || process.env.FMCSA_VIOLATIONS_DATASET || "876r-jsdb",
+  units: process.env.FMCSA_DS_UNITS || "wt8s-2hbx",
+  citations: process.env.FMCSA_DS_CITATIONS || "qbt8-7vic",
+  census: process.env.FMCSA_DS_CENSUS || "az4n-8mr2",
 };
 const socrataHeaders = (): Record<string, string> => (process.env.SOCRATA_APP_TOKEN ? { "X-App-Token": process.env.SOCRATA_APP_TOKEN } : {});
 
@@ -110,14 +113,21 @@ export function normalizeInspection(company: CompanyId, insp: Record<string, str
   const date = insp.insp_date ?? insp.inspection_date;
   if (!id || !date) return [];
   const when = fmcsaDate(date);
-  const truck = units.find((u) => /truck|tractor|power/i.test(u.insp_unit_type_desc ?? u.unit_type_desc ?? "")) ?? units[0];
-  const hints = { vin: truck?.insp_unit_vehicle_id_number ?? truck?.vin, plate: truck?.insp_unit_license ?? truck?.license_plate, reportNumber: insp.report_number };
+  // FMCSA unit types: 11 = truck tractor, 10 = straight truck, 9 = semi-trailer. Rows come in any order, so never just take the first.
+  const byNumber = (n?: string) => units.find((u) => u.insp_unit_number === n);
+  const truck = units.find((u) => /^1[01]$/.test(u.insp_unit_type_id ?? "") || /truck|tractor|power/i.test(u.insp_unit_type_desc ?? "")) ?? byNumber("1") ?? (units[0]?.insp_unit_number ? undefined : units[0]);
+  const hints = { vin: truck?.insp_unit_vehicle_id_number ?? truck?.vin, plate: truck?.insp_unit_license ?? truck?.license_plate, unitNumber: cleanTruckNumber(truck?.insp_unit_company), reportNumber: insp.report_number };
   const state = (insp.report_state ?? "").slice(0, 2) || undefined;
   const out: CanonicalEvent[] = [{ companyId: company, type: "inspection", source: "fmcsa", externalRef: insp.report_number ?? id, occurredAt: when, state, status: "unmatched",
     attributes: { level: Number(insp.insp_level_id) || undefined, violationCount: violations.length, title: `Inspection L${insp.insp_level_id ?? "?"}`, matchHints: hints, county: insp.county_code_state ?? insp.county_code } }];
   for (const v of violations) {
     const e = normalizeViolation(company, { ...v, inspection_id: insp.report_number ?? id, insp_date: date, report_state: insp.report_state });
-    if (e) { e.attributes.matchHints = hints; out.push(e); }
+    if (!e) continue;
+    e.attributes.matchHints = hints;
+    // "D" = driver, "1", "2"… = the vehicle with that number.
+    const unit = byNumber(v.insp_viol_unit);
+    if (unit && unit !== truck) e.attributes.trailer = unit.insp_unit_license ?? unit.insp_unit_vehicle_id_number ?? "unknown";
+    out.push(e);
   }
   return out;
 }
@@ -161,13 +171,15 @@ export const fmcsa: Connector & { basics(c: CompanyId, f?: typeof fetch): Promis
   async *pull(ctx: SyncContext): AsyncIterable<RawRecord> {
     const f = ctx.fetch ?? fetch;
     const dot = CARRIERS[ctx.companyId].dot;
-    const since = (ctx.cursor ? new Date(Date.parse(ctx.cursor) - 60 * 86_400_000) : new Date(Date.now() - 36 * 30 * 86_400_000)).toISOString().slice(0, 10);
+    // A cursor from an older reading format starts over, so records saved with missing details are read again (decisions are kept).
+    const last = ctx.cursor?.startsWith(`${FORMAT}|`) ? Date.parse(ctx.cursor.slice(FORMAT.length + 1)) : NaN;
+    const since = new Date(Number.isNaN(last) ? Date.now() - 36 * 30.4375 * 86_400_000 : last - 60 * 86_400_000).toISOString().slice(0, 10).replaceAll("-", ""); // FMCSA stores 20261222
     const all = async (ds: string, where: string) => { const out: Record<string, string>[] = []; for await (const x of socrataRows(ds, where, f)) out.push(x); return out; };
     const flush = async function* (batch: Record<string, string>[]): AsyncIterable<RawRecord> {
       const ids = `inspection_id in(${batch.map((i) => `'${String(i.inspection_id).replaceAll("'", "")}'`).join(",")})`;
       const [violations, units] = await Promise.all([all(DATASETS.violations, ids), all(DATASETS.units, ids)]);
       for (const insp of batch) yield { source: "fmcsa", externalId: `insp:${insp.inspection_id}`, companyId: ctx.companyId, fetchedAt: now(),
-        payload: { inspection: insp, violations: violations.filter((v) => v.inspection_id === insp.inspection_id), units: units.filter((u) => u.inspection_id === insp.inspection_id) } };
+        payload: { format: FORMAT, inspection: insp, violations: violations.filter((v) => v.inspection_id === insp.inspection_id), units: units.filter((u) => u.inspection_id === insp.inspection_id) } };
     };
     let batch: Record<string, string>[] = [];
     for await (const insp of socrataRows(DATASETS.inspections, `dot_number='${dot}' AND insp_date >= '${since}'`, f)) {
@@ -175,7 +187,7 @@ export const fmcsa: Connector & { basics(c: CompanyId, f?: typeof fetch): Promis
       if (batch.length === 100) { yield* flush(batch); batch = []; }
     }
     if (batch.length) yield* flush(batch);
-    await ctx.saveCursor?.(new Date().toISOString());
+    await ctx.saveCursor?.(`${FORMAT}|${new Date().toISOString()}`);
   },
   normalize(raw) {
     const p = raw.payload as { inspection?: Record<string, string>; violations?: Record<string, string>[]; units?: Record<string, string>[] };

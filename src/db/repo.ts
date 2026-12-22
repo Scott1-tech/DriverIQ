@@ -131,10 +131,19 @@ export async function recordDisputeStatus(input: { eventId: string; companyId: s
   await patchEvent(input.eventId, input.companyId, { attributes: { dispute: input.status }, columns: input.status === "won" ? { status: "voided" } : {} });
 }
 export async function recordDriverMatch(input: { eventId: string; companyId: string; driverId: string }) {
-  await patchEvent(input.eventId, input.companyId, { columns: { driver_id: input.driverId, status: "verified", match_method: "person", match_confidence: 1 } });
+  await decideWholeRecord(input.eventId, input.companyId, { driver_id: input.driverId, status: "verified", match_method: "person", match_confidence: 1 });
+}
+/** One inspection is one question: the answer goes to every line of it that still waits. Lines already decided stay as they are. */
+async function decideWholeRecord(eventId: string, companyId: string, columns: Record<string, unknown>) {
+  const sb = db();
+  const { data: ev, error } = await sb.from("events").select("source, external_ref").eq("id", eventId).eq("company_id", companyId).single();
+  if (error || !ev) throw new Error("Event not found");
+  const { data: saved, error: e2 } = await sb.from("events").update(columns).eq("company_id", companyId).eq("source", ev.source).eq("external_ref", ev.external_ref).in("status", ["unmatched", "needs_review"]).select("id");
+  if (e2) throw e2;
+  if (!saved?.length) await patchEvent(eventId, companyId, { columns });
 }
 export async function recordRejection(input: { eventId: string; companyId: string }) {
-  await patchEvent(input.eventId, input.companyId, { columns: { status: "voided" } });
+  await decideWholeRecord(input.eventId, input.companyId, { status: "voided" });
 }
 export async function insertNote(companyId: string, driverId: string, userId: string, topic: string, signed: boolean) {
   const { error } = await db().from("coaching_notes").insert({ company_id: companyId, driver_id: driverId, topic, signed, created_by: userId });

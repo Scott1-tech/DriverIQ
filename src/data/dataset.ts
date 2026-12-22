@@ -3,6 +3,8 @@ import type { CompanyId, FleetEvent } from "@/domain/types";
 import { leftDates } from "@/domain/employment";
 import { CSA_THRESHOLDS, SEED, type Driver, type HomeTrip, type Note, type Unit, type WorkOrder } from "./seed";
 import { isAuthConfigured, userClient } from "@/lib/supabase";
+import { findCode } from "@/domain/codes";
+import { currentLibrary, learnCodeText } from "./library";
 import { csaFrom } from "./live";
 
 export interface Dataset { drivers: Driver[]; units: Unit[]; events: FleetEvent[]; workOrders: WorkOrder[]; notes: Note[]; homeTrips: HomeTrip[]; source: "db" | "sample";
@@ -43,6 +45,7 @@ async function readAll(sb: any): Promise<Dataset> {
   const left = leftDates(emp.map((r: any) => ({ driverId: r.driver_id, ended: r.ended ?? undefined })));
   // The job runs on the 1st, so the row stamped "December 1" is the score at the END of November.
   const endOf = (month: string) => new Date(Date.parse(month) - 86_400_000).toISOString().slice(0, 7);
+  learnCodeText(e.filter((r: any) => r.type === "violation" && r.source === "fmcsa"));
   return {
     source: "db",
     frozenScores: new Map(f.filter((r: any) => r.total != null).map((r: any) => [`${r.driver_id}|${endOf(r.month)}`, r.total])),
@@ -57,7 +60,9 @@ async function readAll(sb: any): Promise<Dataset> {
     events: e.map((r: any) => ({
       id: r.id, companyId: r.company_id, type: r.type, code: r.code ?? undefined, source: r.source, externalRef: r.external_ref, proofUrl: `/proof/${r.id}`,
       occurredAt: r.occurred_at, state: r.state ?? undefined, driverId: r.driver_id ?? undefined, unitId: r.unit_id ?? undefined,
-      matchConfidence: r.match_confidence == null ? undefined : Number(r.match_confidence), status: r.status, attributes: r.attributes ?? {},
+      matchConfidence: r.match_confidence == null ? undefined : Number(r.match_confidence), status: r.status,
+      // FMCSA's public records carry no severity: take it from the code library, so scores and screens use the same number.
+      attributes: r.type === "violation" && r.attributes?.severity == null ? { ...r.attributes, severity: findCode(currentLibrary(), r.code ?? undefined)?.severity } : r.attributes ?? {},
     })),
     workOrders: w.map((r: any) => ({ id: r.id, unitId: r.unit_id, title: r.title, openedAt: r.opened_at, closedAt: r.closed_at ?? undefined })),
     notes: n.map((r: any) => ({ id: String(r.id), driverId: r.driver_id, at: r.created_at.slice(0, 10), by: "Safety", topic: r.topic, signed: r.signed })),

@@ -52,7 +52,7 @@ export function smallThings(i: SmallThingInputs, rules: RuleSet): SmallThing[] {
   }
 
   const r = rules.patterns.truckRepeat, from = Date.parse(i.asOf) - r.windowDays * DAY;
-  for (const [key, xs] of groupBy(violations.filter((e) => e.unitId && isTruckFault(e, rules) && Date.parse(e.occurredAt) > from), (e) => `${e.unitId}|${e.code}`)) {
+  for (const [key, xs] of groupBy(violations.filter((e) => e.unitId && !e.attributes.trailer && isTruckFault(e, rules) && Date.parse(e.occurredAt) > from), (e) => `${e.unitId}|${e.code}`)) {
     if (i.handledTrucks.has(key) || xs.length < Math.max(2, r.minEvents - 1)) continue;
     const drivers = new Set(xs.map((e) => e.driverId).filter(Boolean)).size, short = r.minEvents - xs.length;
     out.push({ id: `small-truck-${key}-${xs.length}`, kind: "truck", companyId: xs[0].companyId, title: `Truck ${i.truck(xs[0].unitId!)}: ${i.code(xs[0].code!)}, ${xs.length} of ${r.minEvents}`,

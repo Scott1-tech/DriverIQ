@@ -26,7 +26,6 @@ Secrets are never put in code or chat. Add them in **Vercel → Project → Sett
 | `CRON_SECRET` | any long random string you make | yes |
 | `FMCSA_WEBKEY` | FMCSA QCMobile | yes |
 | `SOCRATA_APP_TOKEN` | data.transportation.gov (optional, raises the request limit) | yes |
-| `FMCSA_VIOLATIONS_DATASET` | dataset id from data.transportation.gov | no |
 | `DATATRUCK_API_TOKEN` | DataTruck | yes |
 | `DATATRUCK_COMPANY` (default `PTG`), `DATATRUCK_API_TOKEN_OSY` / `_CFT` / `_RMR` / `_G1` | One token = one company. Records are never copied to the other companies | token: yes |
 | `DATATRUCK_BASE_URL` | DataTruck support | no |
@@ -54,7 +53,8 @@ The DOT and MC numbers for all five carriers are already in `src/domain/companie
 - (b) Have someone with Portal access for each carrier share the monthly export.
 
 **Inspections and violations:** these come from the public data on data.transportation.gov ("Motor Carrier Inspections" and "Inspection Violations" datasets).
-- Open each dataset → **API** → copy its id (it looks like `abcd-1234`) into `FMCSA_VIOLATIONS_DATASET`.
+- No key and no setup: the app already knows the datasets (checked against the real data in December 2026) and reads the last 36 months by USDOT number.
+- They have no driver names. Trucks are recognised by VIN, plate or the truck number the officer wrote down, so your driver list needs truck numbers and "Truck since" dates.
 - These rows list VIN and plate but **no driver names**. Drivers are matched by truck and time (Samsara assignments) or by the report number entered when someone uploads an inspection report. Until a match is confirmed, the record waits in the Review queue.
 
 ## 4. DataTruck

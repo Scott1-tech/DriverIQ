@@ -1,3 +1,4 @@
+import { questions } from "@/domain/explain";
 import type { Metadata, Viewport } from "next";
 import { headers } from "next/headers";
 import "./globals.css";
@@ -44,7 +45,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
     );
   }
   const { model, state, user } = ctx;
-  const review = model.waiting.length;
+  const review = questions(model.waiting).length;
   return (
     <html lang="en">
       <body className="lg:flex">
