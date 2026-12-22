@@ -1,4 +1,5 @@
 import "server-only";
+import { leftDates } from "@/domain/employment";
 import { createHash, randomUUID } from "node:crypto";
 import { planAssignments, planRoster, type DriverRecord, type OpenAssignment, type RosterRow } from "@/domain/roster";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
@@ -160,7 +161,7 @@ export async function createDriver(d: NewDriver): Promise<string> {
   const sb = db(), hash = cdlHash(d.cdl, d.cdlState);
   const { data: dup, error: e0 } = await sb.from("drivers").select("id").eq("cdl_hash", hash).limit(1);
   if (e0) throw new Error(e0.message);
-  if (dup?.length) throw new Error("A driver with this CDL already exists");
+  if (dup?.length) throw new Error((await driversWhoLeft()).has(dup[0].id) ? "This driver worked here before and is marked as left. Open Drivers, then Left, and press Bring back on their page." : "A driver with this CDL already exists");
   const { data: unit, error: e1 } = await sb.from("units").upsert({ company_id: d.companyId, number: d.truck }, { onConflict: "company_id,number" }).select("id").single();
   if (e1) throw new Error(e1.message);
   const { data: driver, error: e2 } = await sb.from("drivers").insert({ company_id: d.companyId, full_name: d.name, cdl_hash: hash, cdl_last4: d.cdl.slice(-4), cdl_state: d.cdlState,
@@ -169,6 +170,29 @@ export async function createDriver(d: NewDriver): Promise<string> {
   const { error: e3 } = await sb.from("driver_unit_assignments").insert({ company_id: d.companyId, driver_id: driver.id, unit_id: unit.id, starts_at: d.truckSince });
   if (e3) throw new Error(e3.message);
   return driver.id;
+}
+/** Everyone marked as left, with their last day. */
+export async function driversWhoLeft() {
+  const rows = await fetchAll((a, b) => db().from("employments").select("driver_id, ended").order("id").range(a, b));
+  return leftDates(rows.map((r) => ({ driverId: r.driver_id, ended: r.ended ?? undefined })));
+}
+/** Ends the job and the truck on that day. Nothing is deleted. */
+export async function endEmployment(d: { driverId: string; companyId: string; hireDate: string; lastDay: string }) {
+  const sb = db(), must = (r: { error: { message: string } | null }) => { if (r.error) throw new Error(r.error.message); };
+  const open = await sb.from("employments").update({ ended: d.lastDay }).eq("driver_id", d.driverId).is("ended", null).select("id");
+  must(open);
+  if (!open.data?.length) must(await sb.from("employments").insert({ driver_id: d.driverId, company_id: d.companyId, started: d.hireDate, ended: d.lastDay }));
+  const end = `${d.lastDay}T23:59:59Z`; // they drove until the end of that day
+  // A truck given to them after the last day was never theirs to drive: close it where it began.
+  const trucks = await sb.from("driver_unit_assignments").select("id, starts_at").eq("driver_id", d.driverId).is("ends_at", null);
+  must(trucks);
+  for (const t of trucks.data ?? []) must(await sb.from("driver_unit_assignments").update({ ends_at: Date.parse(t.starts_at) > Date.parse(end) ? t.starts_at : end }).eq("id", t.id));
+  must(await sb.from("drivers").update({ current_unit_id: null }).eq("id", d.driverId));
+}
+/** They work here again. The earlier period stays on record. */
+export async function restartEmployment(d: { driverId: string; companyId: string; from: string }) {
+  const { error } = await db().from("employments").insert({ driver_id: d.driverId, company_id: d.companyId, started: d.from });
+  if (error) throw new Error(error.message);
 }
 export async function eventCompany(eventId: string): Promise<string | null> {
   const { data } = await db().from("events").select("company_id").eq("id", eventId).limit(1).maybeSingle();
@@ -272,9 +296,10 @@ export async function applyRoster(rows: RosterRow[], { save }: { save: boolean }
   const sb = db();
   const existing = await fetchAll<DriverRecord>((a, b) => sb.from("drivers").select(ROSTER_FIELDS).order("id").range(a, b) as never);
   const units = await fetchAll((a, b) => sb.from("units").select("id, company_id, number").order("id").range(a, b));
+  const left = await driversWhoLeft();
   const key = (c: string, n: string) => `${c}|${n}`;
   const unitIds = new Map<string, string>(units.map((u) => [key(u.company_id, u.number), u.id]));
-  const plan = () => planRoster(rows, existing, { hash: cdlHash, newId: randomUUID, unitId: (c, n) => unitIds.get(key(c, n)) });
+  const plan = () => planRoster(rows, existing, { hash: cdlHash, newId: randomUUID, unitId: (c, n) => unitIds.get(key(c, n)), leftOn: (id) => left.get(id) });
   let p = plan();
   if (!save) return p;
   // Trucks first (drivers point at them), then drivers, then who-drives-what.

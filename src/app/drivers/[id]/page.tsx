@@ -2,7 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { can, hasRole } from "@/domain/access";
 import { loadPageContext } from "@/data/session";
-import { addCoachingNote, createTask, uploadDocument } from "../../actions";
+import { addCoachingNote, bringDriverBack, createTask, markDriverLeft, uploadDocument } from "../../actions";
 import { liveDocuments } from "@/data/documents";
 import { countdown, csaPoints, steps } from "@/domain/csa";
 import { isTruckFault } from "@/domain/scoring";
@@ -27,7 +27,7 @@ export default async function Profile({ params, searchParams }: { params: Promis
   const { tab: asked = "why" } = await searchParams;
   const { model, state, live, user } = await loadPageContext();
   const AS_OF = model.asOf;
-  const d = model.drivers.find((x) => x.id === id);
+  const d = model.driver(id);
   if (!d) notFound();
   const rs = model.rs;
   const evMap = new Map(model.events.map((e) => [e.id, e]));
@@ -64,6 +64,12 @@ export default async function Profile({ params, searchParams }: { params: Promis
         <div className="min-w-0"><h1 className="text-2xl font-bold">{d.name}</h1>
           <div className="flex flex-wrap gap-x-3 text-sm text-slate-600"><span>{d.companyId}</span>{unit && <Link href={`/trucks/${unit}`} className="text-sky-700">truck {model.unitNo(unit)}</Link>}{d.cdl && <span>CDL {d.cdlState} ···{d.cdl.slice(-4)}</span>}<span>hired {shortDate(d.hireDate, AS_OF)}</span></div></div>
       </div>
+      {d.leftOn ? (
+        <section className="card flex flex-wrap items-center gap-4 p-4 sm:p-5">
+          <div className="min-w-0 flex-1"><div className="font-semibold">Left the company on {shortDate(d.leftOn, AS_OF)}</div><p className="text-sm text-slate-600">No score, alerts or tasks any more. The history below stays, and inspections and accidents still count for {d.companyId}.</p></div>
+          {canCoach && <form action={bringDriverBack.bind(null, { driverId: d.id })}><button className="btn btn-ghost min-h-11">Bring back</button></form>}
+        </section>
+      ) : (<>
       <section className="card flex items-center gap-4 p-4 sm:gap-5 sm:p-5">
         <div className="num shrink-0 text-5xl font-extrabold leading-none" style={{ color: d.band === "watch" ? "var(--watch-text)" : d.band ? BAND_COLOR[d.band] : "#475569" }}>{d.score ?? "New"}</div>
         <div className="min-w-0">
@@ -72,8 +78,9 @@ export default async function Profile({ params, searchParams }: { params: Promis
         </div>
       </section>
       {canCoach && <div className="flex flex-wrap items-center gap-2">{d.band === "act" && task("review", "Book review", true)}{task("coaching", "Start coaching", d.band === "watch")}<Link href={tabHref("notes")} className="btn btn-ghost min-h-11">Log a coaching talk</Link>{planned[0] && <span className="text-sm text-slate-600">On the task list: {planned[0].title.split(" · ")[0]}, {shortDate(planned[0].at, AS_OF)}</span>}</div>}
+      </>)}
 
-      <nav aria-label="Driver" className="flex flex-wrap gap-2">{([["why", d.score == null ? "What counts" : `Why ${d.score}`], ["events", "Every event"], ["notcounted", "Not counted"], ["details", "Details"], ["notes", "Notes"], ["home", "Home time"], ["documents", "Documents"]] as const).map(([t, l]) => <Chip key={t} href={tabHref(t)} active={tab === t}>{l}</Chip>)}</nav>
+      <nav aria-label="Driver" className="flex flex-wrap gap-2">{([["why", d.leftOn ? "What counted" : d.score == null ? "What counts" : `Why ${d.score}`], ["events", "Every event"], ["notcounted", "Not counted"], ["details", "Details"], ["notes", "Notes"], ["home", "Home time"], ["documents", "Documents"]] as const).map(([t, l]) => <Chip key={t} href={tabHref(t)} active={tab === t}>{l}</Chip>)}</nav>
 
       {tab === "why" && (<>
         {causes.length ? <ProblemList label="What costs the most">{causes.slice(0, 8).map(({ ls, points, twice }) => { const l = ls[0], e = evMap.get(l.eventId), change = e && explainNextChange(e, rs, AS_OF); return (
@@ -81,7 +88,7 @@ export default async function Profile({ params, searchParams }: { params: Promis
             why={ls.length === 1 ? `${shortDate(l.date, AS_OF)}. ${explainLine(l, e, rs, AS_OF)}${change ? ` ${change}` : ""}` : `${[...new Set(ls.map((x) => shortDate(x.date, AS_OF)))].slice(0, 5).join(", ")}.${twice ? " Listed more than once on one inspection, so check it isn't a duplicate." : ""}`} right={<Points n={points} />} />); })}</ProblemList>
           : <div className="card p-8 text-center text-[var(--good)]">✓ No points lost</div>}
         {causes.length > 8 && <Link href={tabHref("events")} className="text-sm font-semibold text-sky-700">See all {causes.length} reasons</Link>}
-        {reason && <p className="text-sm text-slate-600">Each area starts at 100 and can&apos;t go below 0. {CATEGORY_LABEL[reason.category]} lost {reason.lost}{reason.lost > 100 ? ", so it stays at 0 until older points expire" : ""}. It is {rs.weights[reason.category]}% of the score.</p>}
+        {reason && !d.leftOn && <p className="text-sm text-slate-600">Each area starts at 100 and can&apos;t go below 0. {CATEGORY_LABEL[reason.category]} lost {reason.lost}{reason.lost > 100 ? ", so it stays at 0 until older points expire" : ""}. It is {rs.weights[reason.category]}% of the score.</p>}
       </>)}
 
       {tab === "events" && (<>
@@ -182,7 +189,7 @@ export default async function Profile({ params, searchParams }: { params: Promis
               <ul className="mt-3 divide-y divide-slate-100 text-sm">{mine.filter((e) => e.type === "mvr_item").map((e) => <li key={e.id} className="flex items-center gap-2 py-2"><span className="num text-slate-500">{e.occurredAt.slice(0, 10)}</span><span className="flex-1">{e.attributes.title}</span><span className={`pill ${e.attributes.mvrSeverity === "major" ? "bg-red-50 text-[var(--act)]" : "bg-amber-50 text-[var(--watch-text)]"}`}>{e.attributes.mvrSeverity}</span>{!e.attributes.mvrVerified && <span className="pill bg-slate-100 text-slate-500">not verified</span>}</li>)}
                 {!mine.some((e) => e.type === "mvr_item") && <li className="py-2 text-slate-500">No MVR hits</li>}</ul>
             </Card>
-            {hasRole(user, d.companyId, ["admin"]) && (
+            {!d.leftOn && hasRole(user, d.companyId, ["admin"]) && (
               <Card title="Termination request" right={<span className="text-xs text-slate-500">a score never terminates anyone</span>}>
                 <form action={requestTermination.bind(null, { driverId: d.id })} className="space-y-2">
                   <textarea name="reason" required minLength={10} placeholder="Written reason (required)" className="input h-20" />
@@ -192,6 +199,15 @@ export default async function Profile({ params, searchParams }: { params: Promis
               </Card>
             )}
           </div>
+          {canCoach && !d.leftOn && (
+            <Card title="Left the company?">
+              <p className="mb-3 text-sm text-slate-600">Removes {d.name} from the driver list, scores and alerts. The history stays, and you can bring them back.</p>
+              <form action={markDriverLeft.bind(null, { driverId: d.id })} className="flex flex-wrap items-end gap-2 text-sm">
+                <label className="grid gap-1">Last day<input type="date" name="lastDay" required min={d.hireDate.slice(0, 10)} max={AS_OF.slice(0, 10)} defaultValue={AS_OF.slice(0, 10)} className="input" /></label>
+                <button className="btn btn-ghost min-h-11">Mark as left</button>
+              </form>
+            </Card>
+          )}
         </>);
       })()}
 

@@ -1,5 +1,5 @@
 /** Driver matching chain (section 9). Pure. */
-export interface DriverRef { id: string; name: string; cdl?: string; cdlState?: string; sourceIds: Record<string, string> }
+export interface DriverRef { id: string; name: string; cdl?: string; cdlState?: string; sourceIds: Record<string, string>; /** Last day, for a driver who left. */ leftOn?: string }
 export interface IncomingRecord {
   source: string; sourceDriverId?: string; cdl?: string; cdlState?: string;
   unitId?: string; at?: string; name?: string; reportNumberFound?: string;
@@ -44,7 +44,8 @@ export function matchRecord(r: IncomingRecord, { drivers, assignments, reportOwn
     return { driverId: reportOwners[r.reportNumberFound], method: "report_number", confidence: 0.95, decision: "auto" };
   }
   if (r.name) {
-    const scored = drivers.map((d) => ({ d, s: similarity(r.name!, d.name) })).sort((a, b) => b.s - a.s);
+    // A name alone never points at someone who had already left. An id or CDL still does: that is exact.
+    const scored = drivers.filter((d) => !d.leftOn || !r.at || r.at.slice(0, 10) <= d.leftOn).map((d) => ({ d, s: similarity(r.name!, d.name) })).sort((a, b) => b.s - a.s);
     if (!scored.length) return { method: "none", confidence: 0, decision: "unmatched" };
     const conf = Math.round((0.6 + 0.3 * scored[0].s) * 100) / 100; // 0.60–0.90
     if (scored[0].s < 0.3) return { method: "fuzzy", confidence: 0, decision: "unmatched" };

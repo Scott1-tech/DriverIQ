@@ -20,11 +20,10 @@ export default async function Review({ searchParams }: { searchParams: Promise<{
   const allowed = user.memberships.map((m) => m.company);
   const company = allowed.find((c) => c === co);
   const inCo = (e: FleetEvent) => !company || e.companyId === company;
-  const events = model.events.filter(inCo);
-  // Nothing here counts until a person decides. Tap a question to see the full record.. MVR hits and phone/seatbelt events are worth nothing until checked.
-  const waiting = (t: string) => events.filter((e) => openDecision(e)?.tab === t).sort((a, b) => b.occurredAt.localeCompare(a.occurredAt));
+  // Nothing here counts until a person decides. MVR hits and phone/seatbelt events are worth nothing until checked.
+  const waiting = (t: string) => model.waiting.filter((e) => inCo(e) && openDecision(e)?.tab === t).sort((a, b) => b.occurredAt.localeCompare(a.occurredAt));
   const matches = waiting("match"), faults = waiting("fault"), lates = waiting("late"), confirms = waiting("confirm"), disputes = waiting("dispute");
-  const name = (id?: string) => model.drivers.find((d) => d.id === id)?.name ?? "–";
+  const name = (id?: string) => model.driver(id)?.name ?? "–";
   const tasks = state.tasks ?? [];
   const tabs = [["match", "Which driver", matches.length], ["fault", "Accidents", faults.length], ["late", "Late loads", lates.length], ["confirm", "License and camera", confirms.length], ["dispute", "Disputes", disputes.length], ["tasks", "Tasks", tasks.length]] as const;
   const shownOf = tabs.find(([t]) => t === tab)?.[2] ?? 0;
@@ -44,7 +43,7 @@ export default async function Review({ searchParams }: { searchParams: Promise<{
       {shownOf > 0 && (
         <ul className="card overflow-hidden">
           {tab === "match" && matches.slice(0, MAX).map((e) => <Item key={e.id} e={e} title={`Who was the driver on ${e.externalRef}?`} about={`${codeLabel(e.code)}${e.state ? ` in ${e.state}` : ""}, truck ${model.unitNo(e.unitId)}. ${Math.round((e.matchConfidence ?? 0) * 100)}% sure.`}>
-            {model.drivers.filter((d) => (e.unitId && d.unitId === e.unitId) || d.id === e.driverId).slice(0, 2).map((c) => <Btn key={c.id} e={e} action={confirmDriverMatch.bind(null, { eventId: e.id, driverId: c.id })} label={c.name} />)}<Btn e={e} action={rejectRecord.bind(null, { eventId: e.id })} label="Not ours" ghost /></Item>)}
+            {[model.driver(e.driverId), ...model.drivers.filter((d) => e.unitId && d.unitId === e.unitId && d.id !== e.driverId)].filter((d) => !!d).slice(0, 2).map((c) => <Btn key={c.id} e={e} action={confirmDriverMatch.bind(null, { eventId: e.id, driverId: c.id })} label={c.name} />)}<Btn e={e} action={rejectRecord.bind(null, { eventId: e.id })} label="Not ours" ghost /></Item>)}
           {tab === "fault" && faults.slice(0, MAX).map((e) => <Item key={e.id} e={e} title={`Could ${name(e.driverId)} have prevented this accident?`} about={`${e.externalRef}${e.attributes.place ? `, ${e.attributes.place}` : ""}.${e.attributes.injury ? " Someone was hurt." : ""}${e.attributes.towaway ? " A vehicle was towed." : ""}`}><Link href={`/accidents/${e.id}`} className="btn min-h-10">Look at the evidence</Link></Item>)}
           {tab === "late" && lates.slice(0, MAX).map((e) => <Item key={e.id} e={e} title={`Why was load ${e.externalRef} late?`} about={`${name(e.driverId)}.`}>
             {(Object.keys(CAUSES) as (keyof typeof CAUSES)[]).map((c) => <Btn key={c} e={e} action={setLateCause.bind(null, { eventId: e.id, cause: c })} label={CAUSES[c]} ghost={c !== "driver"} allowed={can.assignCause} />)}</Item>)}

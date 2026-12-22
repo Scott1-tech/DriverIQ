@@ -59,3 +59,12 @@ describe("comparing with the database", () => {
     expect(planAssignments(planned, [{ ...old, unit_id: "u1004" }])).toEqual({ add: [], end: [] });
   });
 });
+
+describe("a driver who left", () => {
+  it("is skipped with the reason, never quietly put back to work", () => {
+    const { rows } = read("Name,Company,Hire date,CDL,CDL state\nJane Roe,PTG,2024-01-05,A12345,TX\n");
+    const p = planRoster(rows, [rec({})], { ...deps, leftOn: (id) => (id === "d1" ? "2026-11-30" : undefined) });
+    expect(p.planned).toEqual([]);
+    expect(p.problems[0].message).toContain("marked as left on 2026-11-30");
+  });
+});

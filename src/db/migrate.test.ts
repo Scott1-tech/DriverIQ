@@ -4,6 +4,7 @@ import postgres from "postgres";
 import { readFileSync } from "node:fs";
 const STUB = process.env.DIQ_TEST_STUB_SQL ?? readFileSync(new URL("../../supabase/tests/supabase-stub.sql", import.meta.url), "utf8");
 import { applyPendingMigrations } from "./migrate";
+import { DEFAULT_RULESET } from "@/domain/rules";
 import { MIGRATIONS } from "./migrations.generated";
 
 const url = process.env.DIQ_TEST_PG;
@@ -35,6 +36,22 @@ describe.skipIf(!url)("migration runner (real Postgres)", () => {
     const [{ n }] = await db`select count(*)::int as n from public.schema_migrations`;
     expect(n).toBe(files.length);
     await db.end();
+  });
+  it("saved rules: the repeat alert moves from 2 to 3 once, and a number chosen on purpose stays", async () => {
+    const last = "20261222000000_repeat_three.sql", before = files.filter((f) => f.name < last);
+    for (const [saved, versions, now] of [[2, 2, 3], [5, 1, 5]] as const) {
+      const db = await freshDb(`diq_mig_rule${saved}`);
+      await applyPendingMigrations(db, before);
+      const rules = structuredClone(DEFAULT_RULESET); rules.patterns.driverRepeat.minEvents = saved;
+      await db`insert into public.rule_versions (version, ruleset) values (1, ${db.json(rules as never)})`;
+      await applyPendingMigrations(db, files);
+      const rows = await db`select version, ruleset from public.rule_versions order by version desc`;
+      expect(rows).toHaveLength(versions);
+      expect(rows[0].ruleset.patterns.driverRepeat.minEvents).toBe(now);
+      expect(rows[0].ruleset.version).toBe(versions);
+      expect({ ...rows[0].ruleset, patterns: 0, version: 0, createdAt: 0 }).toEqual({ ...rules, patterns: 0, version: 0, createdAt: 0 }); // nothing else changed
+      await db.end();
+    }
   });
   it("a broken file stops the run and is not recorded", async () => {
     const db = await freshDb("diq_mig_broken");

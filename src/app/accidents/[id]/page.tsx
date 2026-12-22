@@ -16,7 +16,7 @@ export default async function AccidentReview({ params }: { params: Promise<{ id:
   const { model, state, live, user } = await loadPageContext();
   const e = model.events.find((x) => x.id === id && x.type === "accident");
   if (!e) notFound();
-  const d = model.drivers.find((x) => x.id === e.driverId);
+  const d = model.driver(e.driverId);
   const fault = e.attributes.fault ?? "pending";
   let last: { reason: string; crashType?: string; at?: string } | null = state.decisions[e.id]?.reason ? { reason: state.decisions[e.id].reason!, crashType: state.decisions[e.id].crashType } : null;
   if (live) {

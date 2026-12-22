@@ -20,7 +20,7 @@ export default async function FindingPage({ params }: { params: Promise<{ fp: st
     <div className="fade mx-auto max-w-4xl space-y-5"><Link href="/" className="text-sm text-slate-600">← Today</Link>
       <div className="card space-y-3 p-8 text-center"><h1 className="text-xl font-bold text-[var(--good)]">✓ This problem is cleared</h1><p className="text-sm text-slate-600">It no longer meets your alert rules. It comes back if it happens again.</p><Link href="/" className="btn min-h-11">Back to Today</Link></div></div>);
   const ids = new Set(f.eventIds), evs = model.events.filter((e) => ids.has(e.id)).sort((a, b) => b.occurredAt.localeCompare(a.occurredAt));
-  const driver = model.drivers.find((d) => d.id === f.keys.driver), unit = model.units.find((u) => u.id === f.keys.unit);
+  const driver = model.driver(f.keys.driver), unit = model.units.find((u) => u.id === f.keys.unit);
   const company = (evs[0]?.companyId ?? f.keys.company ?? driver?.companyId ?? user.memberships[0]?.company) as CompanyId;
   const { headline, facts } = model.explain(f);
   const orders = unit ? model.workOrders.filter((w) => w.unitId === unit.id && !w.closedAt) : [];
@@ -46,7 +46,7 @@ export default async function FindingPage({ params }: { params: Promise<{ fp: st
       {evs.length > 0 && (
         <section className="space-y-2"><h2 className="font-semibold">Proof</h2>
           <ProblemList label="Proof">{evs.map((e) => { const ls = evaluateEvent(e, model.rs, { asOf: model.asOf }).filter((l) => l.counted), pts = ls.reduce((s, l) => s + l.points, 0); return (
-            <ProblemRow key={e.id} href={`/proof/${e.id}`} title={<>{shortDate(e.occurredAt, model.asOf)} · {e.externalRef}</>} why={[e.attributes.title ?? codeLabel(e.code), model.drivers.find((d) => d.id === e.driverId)?.name, e.unitId && `truck ${model.unitNo(e.unitId)}`, e.state].filter(Boolean).join(" · ")} right={<Points n={pts} text={pts && ls.every((l) => l.target === "unit") ? `−${-pts} truck` : undefined} />} />); })}</ProblemList>
+            <ProblemRow key={e.id} href={`/proof/${e.id}`} title={<>{shortDate(e.occurredAt, model.asOf)} · {e.externalRef}</>} why={[e.attributes.title ?? codeLabel(e.code), model.driver(e.driverId)?.name, e.unitId && `truck ${model.unitNo(e.unitId)}`, e.state].filter(Boolean).join(" · ")} right={<Points n={pts} text={pts && ls.every((l) => l.target === "unit") ? `−${-pts} truck` : undefined} />} />); })}</ProblemList>
         </section>
       )}
       {canAct && (

@@ -2,7 +2,6 @@ import Link from "next/link";
 import { loadPageContext } from "@/data/session";
 import type { Alert } from "@/data/model";
 import { can } from "@/domain/access";
-import { openDecision } from "@/domain/explain";
 import { isOverdue } from "@/domain/notify";
 import { SMALL_KINDS, type SmallKind } from "@/domain/smallThings";
 import type { CompanyId } from "@/domain/types";
@@ -47,7 +46,7 @@ export default async function Today({ searchParams }: { searchParams: Promise<{ 
   const mean = (xs: number[]) => (xs.length ? Math.round(xs.reduce((a, b) => a + b, 0) / xs.length) : null);
   const weekly = Array.from({ length: 12 }, (_, i) => mean(drivers.map((d) => d.weekly[i]).filter((x): x is number => x != null)));
   const tiles: { n: number; label: string; href: string; icon: IconName }[] = [
-    { n: inCo(model.events).filter((e) => openDecision(e)).length, label: "Decisions waiting", href: link("/review"), icon: "review" },
+    { n: inCo(model.waiting).length, label: "Decisions waiting", href: link("/review"), icon: "review" },
     { n: scored.filter((d) => d.band === "act").length, label: `Drivers under ${model.rs.bands.watch}`, href: link("/drivers", { band: "act" }), icon: "drivers" },
     { n: alerts.filter((a) => a.kind === "license").length, label: "Licenses and documents", href: link("/", { k: "license" }), icon: "license" },
   ];

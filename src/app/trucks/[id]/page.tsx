@@ -34,7 +34,7 @@ export default async function Truck({ params }: { params: Promise<{ id: string }
       </Card>
       <Card title="Violations that count on the truck, not the driver">
         <div className="overflow-x-auto"><table className="t"><thead><tr><th>Date</th><th>Code</th><th>State</th><th>Driver</th><th>Proof</th><th className="text-right">Points</th></tr></thead><tbody>
-          {lines.map((l) => <tr key={l.eventId}><td className="num">{l.date.slice(0, 10)}</td><td>{codeLabel(l.event.code)} <span className="text-xs text-slate-500">{l.event.code}</span></td><td>{l.event.state}</td><td>{model.drivers.find((d) => d.id === l.event.driverId)?.name}</td><td><Link href={`/proof/${l.eventId}`} className="text-xs font-semibold text-sky-700">{l.proof}</Link></td><td className="num text-right font-bold text-[var(--act)]">{signed(l.points)}</td></tr>)}
+          {lines.map((l) => <tr key={l.eventId}><td className="num">{l.date.slice(0, 10)}</td><td>{codeLabel(l.event.code)} <span className="text-xs text-slate-500">{l.event.code}</span></td><td>{l.event.state}</td><td>{model.driver(l.event.driverId)?.name}</td><td><Link href={`/proof/${l.eventId}`} className="text-xs font-semibold text-sky-700">{l.proof}</Link></td><td className="num text-right font-bold text-[var(--act)]">{signed(l.points)}</td></tr>)}
         </tbody></table></div>
       </Card>
       <Card title="Shop work orders" right={canAct && <form action={openWorkOrder.bind(null, { unitId: u.id, title: findings[0] ? `${codeLabel(findings[0].keys.code)} (${findings[0].keys.code})`.slice(0, 160) : "Inspection" })}><button className="btn min-h-10">Open work order</button></form>}>

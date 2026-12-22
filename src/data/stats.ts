@@ -26,7 +26,7 @@ export function driverFacts(m: Model) {
   const home = homeStats(m).per;
   const by = new Map<string, FleetEvent[]>();
   for (const e of m.verified) if (e.driverId) (by.get(e.driverId) ?? by.set(e.driverId, []).get(e.driverId)!).push(e);
-  return new Map(m.drivers.map((d) => {
+  return new Map([...m.drivers, ...m.formerDrivers].map((d) => {
     const evs = (by.get(d.id) ?? []).filter(counted);
     const y = (e: FleetEvent) => within(e, m.asOf, 365);
     const viol = evs.filter((e) => e.type === "violation" && y(e) && !isTruckFault(e, m.rs));

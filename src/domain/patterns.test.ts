@@ -29,8 +29,8 @@ describe("pattern rules", () => {
     expect(truckRepeats({ events: evs.map((e) => ({ ...e, code: "395.8E" })), asOf }, RS)).toHaveLength(0);
   });
   it("driver repeat ignores unverified", () => {
-    expect(driverRepeats({ events: [v({}), v({ status: "needs_review" })], asOf }, RS)[0].firing).toBe(false);
-    expect(driverRepeats({ events: [v({}), v({})], asOf }, RS)[0].firing).toBe(true);
+    expect(driverRepeats({ events: [v({}), v({}), v({ status: "needs_review" })], asOf }, RS)[0].firing).toBe(false); // two count: below 3
+    expect(driverRepeats({ events: [v({}), v({}), v({})], asOf }, RS)[0].firing).toBe(true);
   });
   it("instant run touches only the event's groups", () => {
     expect(groupsForEvent(v({ code: "393.9", unitId: "u9" }), RS)).toEqual(

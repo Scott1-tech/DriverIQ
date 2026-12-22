@@ -11,6 +11,7 @@ import { can, hasRole } from "@/domain/access";
 import { newRuleVersion, validateWeights, type RuleSet } from "@/domain/rules";
 import { assertValidTermination } from "@/domain/scoring";
 import { CATEGORIES, COMPANIES, type CompanyId } from "@/domain/types";
+import { leavingProblem } from "@/domain/employment";
 import { TASK_KINDS } from "@/domain/tasks";
 import { SEED } from "@/data/seed";
 import { COOKIE, packState, rulesOf, type AppState, type Decision } from "@/data/state";
@@ -22,8 +23,8 @@ import * as repo from "@/db/repo";
 /** Demo mode only: live mode keeps everything in the database. */
 async function save(s: AppState) {
   if (isAuthConfigured()) return refresh();
-  const { notes, history, decisions, done, role, companies, rules, tasks, findings, workOrders, closedOrders } = s;
-  const size = (n: number) => packState({ notes: notes.slice(0, n), history: history.slice(0, n), decisions, done, role, companies, rules, tasks: tasks.slice(0, n), findings, workOrders, closedOrders });
+  const { notes, history, decisions, done, role, companies, rules, tasks, findings, workOrders, closedOrders, left } = s;
+  const size = (n: number) => packState({ notes: notes.slice(0, n), history: history.slice(0, n), decisions, done, role, companies, rules, tasks: tasks.slice(0, n), findings, workOrders, closedOrders, left });
   const packed = size(30) ?? size(10) ?? size(3);
   if (!packed) throw new Error("Demo storage is full. Press Reset demo in Settings.");
   (await cookies()).set(COOKIE, packed, { path: "/", httpOnly: true, sameSite: "lax", secure: true, maxAge: 60 * 60 * 24 * 30 });
@@ -318,6 +319,35 @@ export async function createTask(input: z.input<typeof TaskInput>) {
 
 // ── shop work orders ─────────────────────────────────────────────────────────
 /** Opens a work order for a truck. Closing it after the last fault is what clears a repeat-fault alert. */
+/** Records that a driver no longer works here. It only records it: the app never decides who leaves. */
+export async function markDriverLeft(input: { driverId: string }, formData: FormData) {
+  const driverId = DriverId.parse(input.driverId), lastDay = z.iso.date().parse(formData.get("lastDay"));
+  const { user, live, model } = await (await import("@/data/session")).loadPageContext();
+  const d = model.driver(driverId); // only drivers this user can see
+  if (!d || !can.logCoaching(user, d.companyId)) throw new Error("Not allowed");
+  if (d.leftOn) return refresh(); // double click
+  const problem = leavingProblem(lastDay, d.hireDate, model.asOf.slice(0, 10));
+  if (problem) throw new Error(problem);
+  if (live) { await repo.endEmployment({ driverId, companyId: d.companyId, hireDate: d.hireDate, lastDay }); await repo.auditRow(user.id, d.companyId, `Driver marked as left · ${d.name} · last day ${lastDay}`); return refresh(); }
+  const s = await getState();
+  s.left[driverId] = lastDay;
+  audit(s, `Driver marked as left · ${d.name} · last day ${lastDay}`);
+  await save(s);
+}
+
+export async function bringDriverBack(input: { driverId: string }) {
+  const driverId = DriverId.parse(input.driverId);
+  const { user, live, model } = await (await import("@/data/session")).loadPageContext();
+  const d = model.driver(driverId);
+  if (!d || !can.logCoaching(user, d.companyId)) throw new Error("Not allowed");
+  if (!d.leftOn) return refresh();
+  if (live) { await repo.restartEmployment({ driverId, companyId: d.companyId, from: model.asOf.slice(0, 10) }); await repo.auditRow(user.id, d.companyId, `Driver brought back · ${d.name}`); return refresh(); }
+  const s = await getState();
+  delete s.left[driverId];
+  audit(s, `Driver brought back · ${d.name}`);
+  await save(s);
+}
+
 export async function openWorkOrder(input: { unitId: string; title: string }) {
   const { unitId, title } = z.object({ unitId: z.string().min(1).max(80), title: z.string().min(2).max(160) }).parse(input);
   const { user, live, model } = await (await import("@/data/session")).loadPageContext();

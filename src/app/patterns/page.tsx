@@ -42,7 +42,7 @@ export default async function Patterns({ searchParams }: { searchParams: Promise
   const acc12 = ev.filter((e) => e.type === "accident" && within(e, asOf, 365));
   const byState: Record<string, number> = {}; for (const e of v90) if (e.state) byState[e.state] = (byState[e.state] ?? 0) + 1;
   const months = monthKeys(asOf);
-  const name = (id?: string) => model.drivers.find((d) => d.id === id)?.name ?? "–";
+  const name = (id?: string) => model.driver(id)?.name ?? "–";
   const q = (p: Record<string, string | undefined>) => `/patterns?${new URLSearchParams(Object.entries({ co: company, v: view, state: st, kind, ...p }).filter(([, v]) => v) as [string, string][])}`;
 
   const hot = Object.entries(v90.filter((e) => e.state).reduce<Record<string, number>>((m, e) => { const k = `${e.state}|${e.code}`; m[k] = (m[k] ?? 0) + 1; return m; }, {})).sort((a, b) => b[1] - a[1]).slice(0, 5);

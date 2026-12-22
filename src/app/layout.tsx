@@ -4,7 +4,6 @@ import "./globals.css";
 import { Suspense } from "react";
 import { Nav } from "@/components/Nav";
 import { SectionTabs } from "@/components/SectionTabs";
-import { openDecision } from "@/domain/explain";
 import { LiveRefresh } from "@/components/LiveRefresh";
 import { loadLayoutContext } from "@/data/session";
 import { ROLE_LABEL } from "@/data/state";
@@ -45,7 +44,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
     );
   }
   const { model, state, user } = ctx;
-  const review = model.events.filter((e) => openDecision(e)).length;
+  const review = model.waiting.length;
   return (
     <html lang="en">
       <body className="lg:flex">

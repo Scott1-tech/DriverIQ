@@ -6,7 +6,8 @@ import { driverFacts } from "@/data/stats";
 import { TYPE_LABEL, TYPE_RULE, DEFAULT_TYPE_RULES, type DriverType } from "@/domain/driverTypes";
 import { CATEGORY_LABEL, type CompanyId } from "@/domain/types";
 import { can } from "@/domain/access";
-import { mainReason } from "@/domain/explain";
+import { ProblemList, ProblemRow } from "@/components/Problem";
+import { mainReason, shortDate } from "@/domain/explain";
 import { codeLabel } from "@/data/library";
 
 const TYPES = Object.keys(TYPE_LABEL) as DriverType[];
@@ -56,6 +57,7 @@ export default async function Drivers({ searchParams }: { searchParams: Promise<
     </section>
   );
 
+  const former = model.formerDrivers.filter((d) => !co || d.companyId === co);
   return (
     <div className="fade mx-auto max-w-7xl space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3"><h1 className="text-2xl font-bold">Drivers</h1>{canAdd && model.drivers.length > 0 && <div className="flex gap-2"><Link href="/add-driver" className="btn btn-ghost min-h-10">Add driver</Link><Link href="/add-driver/upload" className="btn btn-ghost min-h-10">Upload a list</Link></div>}</div>
@@ -81,6 +83,7 @@ export default async function Drivers({ searchParams }: { searchParams: Promise<
       <Table list={attention} title="Needs attention" />
       <Table list={good} title="Good performance" />
       {fresh.length > 0 && <Table list={fresh} title="New drivers" />}
+      {former.length > 0 && !band && !type && <section className="space-y-2"><h2 className="text-sm font-semibold text-slate-700">Left · {former.length}</h2><ProblemList label="Drivers who left">{former.map((d) => <ProblemRow key={d.id} href={`/drivers/${d.id}`} title={d.name} why={`${d.companyId}, last day ${shortDate(d.leftOn!, model.asOf)}`} />)}</ProblemList></section>}
     </div>
   );
 }

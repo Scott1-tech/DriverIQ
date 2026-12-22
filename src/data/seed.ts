@@ -42,6 +42,7 @@ export interface Driver {
   id: string; companyId: CompanyId; name: string; initials: string; unitId: string; cdl: string; cdlState: string;
   hireDate: string; nextReview: string; loads: number; miles: number; homeDays: number; cdlExpires: string; medExpires: string;
   phone: string; sourceIds: Record<string, string>;
+  /** Last day at the company; empty while they work here. */ leftOn?: string;
 }
 export interface Unit { id: string; companyId: CompanyId; number: string; vin: string; plate: string; year: number }
 export interface WorkOrder { id: string; unitId: string; title: string; openedAt: string; closedAt?: string }

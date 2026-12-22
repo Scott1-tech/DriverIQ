@@ -39,7 +39,7 @@ export default async function Companies({ searchParams }: { searchParams: Promis
   const q = (p: Record<string, string | undefined>) => `/companies?${new URLSearchParams(Object.entries({ c: co, p: sp.p, st: sp.st, m: sp.m, basic: sp.basic, ...p }).filter(([, v]) => v) as [string, string][])}`;
   const drivers = model.drivers.filter((d) => d.companyId === co);
   const ev = model.verified.filter((e) => e.companyId === co);
-  const name = (id?: string) => model.drivers.find((d) => d.id === id)?.name ?? "Unmatched";
+  const name = (id?: string) => model.driver(id)?.name ?? "Unmatched";
   const ago = (e: { occurredAt: string }, from: number, to: number) => { const t = (Date.parse(asOf) - Date.parse(e.occurredAt)) / DAY; return t >= from && t < to; };
   const months = monthKeys(asOf, 6);
   const inMonth = (e: FleetEvent, m: string) => monthOf(e.occurredAt) === m;

@@ -316,6 +316,16 @@ create index if not exists events_record on public.events (record_key);
 drop policy if exists audit_read on public.audit_log;
 create policy audit_read on public.audit_log for select using (company_id = any (public.app_company_ids()) or (company_id is null and auth.uid() is not null));
 
+-- ===== supabase/migrations/20261222000000_repeat_three.sql =====
+-- Owner's decision (Dec 22, 2026): "repeat violation" alerts start at 3 violations, not 2.
+-- New installs get 3 from the built-in rules. Where rules were saved from Settings with the old value, save a new version
+-- that changes only this number. Any other value was chosen on purpose and stays.
+insert into public.rule_versions (version, ruleset)
+select version + 1,
+  jsonb_set(jsonb_set(jsonb_set(ruleset, '{patterns,driverRepeat,minEvents}', '3'), '{version}', to_jsonb(version + 1)), '{createdAt}', to_jsonb(now()))
+from (select version, ruleset from public.rule_versions order by version desc limit 1) latest
+where ruleset #>> '{patterns,driverRepeat,minEvents}' = '2';
+
 -- ===== Record applied migrations =====
 create table if not exists public.schema_migrations (name text primary key, applied_at timestamptz not null default now(), how text not null default 'applied');
 alter table public.schema_migrations enable row level security;
@@ -326,6 +336,7 @@ insert into public.schema_migrations (name, how) values ('20261214000000_fmcsa_r
 insert into public.schema_migrations (name, how) values ('20261215000000_work.sql', 'setup.sql') on conflict do nothing;
 insert into public.schema_migrations (name, how) values ('20261216000000_fix_company_access.sql', 'setup.sql') on conflict do nothing;
 insert into public.schema_migrations (name, how) values ('20261221000000_live_fixes.sql', 'setup.sql') on conflict do nothing;
+insert into public.schema_migrations (name, how) values ('20261222000000_repeat_three.sql', 'setup.sql') on conflict do nothing;
 -- ===== Owner admin =====
 insert into memberships (user_id, company_id, role)
 select u.id, c.id, 'admin' from auth.users u cross join companies c

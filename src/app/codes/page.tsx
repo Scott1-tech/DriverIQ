@@ -24,7 +24,7 @@ export default async function Codes({ searchParams }: { searchParams: Promise<{ 
   const months = monthKeys(model.asOf);
   const byMonth = months.map((m) => selEv.filter((e) => monthOf(e.occurredAt) === m).length);
   const tally = (key: (e: (typeof selEv)[number]) => string | undefined) => Object.entries(selEv.reduce<Record<string, number>>((a, e) => { const k = key(e); if (k) a[k] = (a[k] ?? 0) + 1; return a; }, {})).sort((a, b) => b[1] - a[1]).slice(0, 5);
-  const name = (id: string) => model.drivers.find((d) => d.id === id)?.name ?? id;
+  const name = (id: string) => model.driver(id)?.name ?? id;
   const href = (p: Record<string, string | undefined>) => `/codes?${new URLSearchParams(Object.entries({ q, cat, code, ...p }).filter(([, v]) => v) as [string, string][])}`;
   const canCoach = COMPANIES.some((c) => can.logCoaching(user, c));
 

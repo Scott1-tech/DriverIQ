@@ -1,5 +1,6 @@
 import "server-only";
 import type { CompanyId, FleetEvent } from "@/domain/types";
+import { leftDates } from "@/domain/employment";
 import { CSA_THRESHOLDS, SEED, type Driver, type HomeTrip, type Note, type Unit, type WorkOrder } from "./seed";
 import { isAuthConfigured, userClient } from "@/lib/supabase";
 import { csaFrom } from "./live";
@@ -31,13 +32,15 @@ async function readAll(sb: any): Promise<Dataset> {
   const since = new Date(Date.now() - 36 * 30 * 86_400_000).toISOString();
   const { fetchAll } = await import("@/db/repo");
   const all = (table: string, cols = "*", key = "id") => fetchAll((a, b) => sb.from(table).select(cols).order(key).range(a, b)).catch((e: Error) => { throw new Error(`Database read failed: ${e.message}`); });
-  const [d, u, e, w, n, f, csa] = await Promise.all([
+  const [d, u, e, w, n, f, csa, emp] = await Promise.all([
     all("drivers"), all("units"),
     fetchAll((a, b) => sb.from("events").select("*").gte("occurred_at", since).order("occurred_at").order("id").range(a, b)).catch((x: Error) => { throw new Error(`Database read failed: ${x.message}`); }),
     all("work_orders"), all("coaching_notes"),
     fetchAll((a, b) => sb.from("driver_scores_monthly").select("driver_id, month, total").order("driver_id").order("month").range(a, b)),
     csaFrom(sb),
+    all("employments"),
   ]);
+  const left = leftDates(emp.map((r: any) => ({ driverId: r.driver_id, ended: r.ended ?? undefined })));
   // The job runs on the 1st, so the row stamped "December 1" is the score at the END of November.
   const endOf = (month: string) => new Date(Date.parse(month) - 86_400_000).toISOString().slice(0, 7);
   return {
@@ -48,7 +51,7 @@ async function readAll(sb: any): Promise<Dataset> {
     drivers: d.map((r: any) => ({
       id: r.id, companyId: r.company_id, name: r.full_name, initials: initials(r.full_name), unitId: r.current_unit_id ?? "", cdl: r.cdl_last4 ?? "", cdlState: r.cdl_state ?? "",
       hireDate: r.hire_date ?? new Date().toISOString().slice(0, 10), nextReview: r.next_review ?? "", loads: r.loads_12m, miles: r.miles_12m, homeDays: r.home_days,
-      cdlExpires: r.cdl_expires ?? "2099-01-01", medExpires: r.med_expires ?? "2099-01-01", phone: r.phone ?? "", sourceIds: r.source_ids ?? {},
+      cdlExpires: r.cdl_expires ?? "2099-01-01", medExpires: r.med_expires ?? "2099-01-01", phone: r.phone ?? "", sourceIds: r.source_ids ?? {}, leftOn: left.get(r.id),
     })),
     units: u.map((r: any) => ({ id: r.id, companyId: r.company_id, number: r.number, vin: r.vin ?? "", plate: r.plate ?? "", year: 0 })),
     events: e.map((r: any) => ({

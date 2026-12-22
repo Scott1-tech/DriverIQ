@@ -77,7 +77,7 @@ export const DEFAULT_RULESET: RuleSet = {
   patterns: {
     stateHotSpot: { windowDays: 90, minEvents: 5, minDrivers: 3, rateMultiple: 2 },
     truckRepeat: { windowDays: 90, minEvents: 3, minDrivers: 2 },
-    driverRepeat: { windowDays: 365, minEvents: 2 },
+    driverRepeat: { windowDays: 365, minEvents: 3 },
     fleetTrend: { recentDays: 30, baselineDays: 90, minIncreasePct: 50, minEvents: 4 },
     behaviorSpike: { windowDays: 14, multiple: 2, minMiles: 1000 },
     scoreDrop: { windowDays: 30, minDrop: 10 },

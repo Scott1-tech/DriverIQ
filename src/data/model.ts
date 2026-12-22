@@ -7,7 +7,7 @@ import { scopeRows, type User } from "@/domain/access";
 import { AS_OF as SAMPLE_AS_OF, CSA, CSA_THRESHOLDS, type Driver } from "./seed";
 import type { Dataset } from "./dataset";
 import { codeLabel } from "./library";
-import { explainFinding, plural, type FindingNames } from "@/domain/explain";
+import { explainFinding, openDecision, plural, type FindingNames } from "@/domain/explain";
 import { hasDate, smallThings } from "@/domain/smallThings";
 import type { AppState } from "./state";
 import { rulesOf } from "./state";
@@ -58,7 +58,7 @@ export type FleetModel = ReturnType<typeof compute>;
 
 export function getModel(s: AppState, user: User, ds: Dataset): FleetModel {
   if (ds.source === "db") return compute(s, user, ds); // live data: always fresh
-  const key = JSON.stringify([s.rules, s.decisions, s.done, s.findings, s.workOrders, s.closedOrders, user.memberships]);
+  const key = JSON.stringify([s.rules, s.decisions, s.done, s.findings, s.workOrders, s.closedOrders, s.left, user.memberships]);
   if (!cache.has(key)) { if (cache.size > 50) cache.clear(); cache.set(key, compute(s, user, ds)); }
   return cache.get(key)!;
 }
@@ -69,7 +69,7 @@ function compute(s: AppState, user: User, ds: Dataset) {
   if (rs.activeCompanies?.length) user = { ...user, memberships: user.memberships.filter((m) => rs.activeCompanies!.includes(m.company)) };
   const allEvents = applyDecisions(ds.events, s);
   const events = scopeRows(user, allEvents);
-  const drivers = scopeRows(user, ds.drivers);
+  const drivers = scopeRows(user, ds.drivers).map((d) => (s.left[d.id] ? { ...d, leftOn: s.left[d.id], unitId: "" } : d)); // everyone, also those who left
   const units = scopeRows(user, ds.units);
   const byDriver = new Map<string, FleetEvent[]>();
   for (const e of events) if (e.driverId) (byDriver.get(e.driverId) ?? byDriver.set(e.driverId, []).get(e.driverId)!).push(e);
@@ -96,7 +96,7 @@ function compute(s: AppState, user: User, ds: Dataset) {
   const behaviorRate = (list: FleetEvent[], b: string, miles: number) => (list.filter((e) => e.status === "verified" && Date.parse(AS_OF) - Date.parse(e.occurredAt) < 365 * DAY && e.type === "safety_event" && e.attributes.behavior === b).length / Math.max(1, miles)) * 1000;
   const fleetRates = Object.fromEntries(["speeding", "harsh_brake", "following", "phone"].map((b) => [b, behaviorRate(events, b, fleetMiles)]));
 
-  const views: DriverView[] = drivers.map((d) => {
+  const everyone: DriverView[] = drivers.map((d) => {
     const evs = byDriver.get(d.id) ?? [];
     const scoreAt = (asOf: string) => {
       return scoreDriver({ hireDate: d.hireDate, loadCount: d.loads, miles: d.miles }, evs, rs, { asOf, fleetHarshPer1k: companyHarshRate(d.companyId, asOf) });
@@ -123,6 +123,9 @@ function compute(s: AppState, user: User, ds: Dataset) {
     };
   });
 
+  // People who left keep their history (it still counts for the company and the truck), but nothing asks for action on them.
+  const views = everyone.filter((d) => !d.leftOn), former = everyone.filter((d) => d.leftOn).sort((a, b) => b.leftOn!.localeCompare(a.leftOn!));
+  const byId = new Map(everyone.map((v) => [v.id, v])), hasLeft = (id?: string) => !!id && !!byId.get(id)?.leftOn;
   // Patterns
   const verified = events.filter((e) => e.status === "verified");
   const inspectionsByState: Record<string, number> = {};
@@ -134,14 +137,14 @@ function compute(s: AppState, user: User, ds: Dataset) {
   const behaviorMiles = Object.fromEntries(views.map((v) => [v.id, Math.round(v.miles / 26)]));
   const csa = ds.source === "db" ? ds.csa.filter((c) => user.memberships.some((m) => m.company === c.company)) : CSA.filter((c) => user.memberships.some((m) => m.company === c.company)).map((c) => ({ ...c, threshold: CSA_THRESHOLDS[c.basic] }));
   const store = new FindingStore(rs);
-  for (const c of runAllPatterns({ events: verified, asOf: AS_OF, inspectionsByState, workOrdersClosed, scoreHistory, behaviorMiles, csa }, rs)) store.apply(c, AS_OF);
+  for (const c of runAllPatterns({ events: verified, asOf: AS_OF, inspectionsByState, workOrdersClosed, scoreHistory, behaviorMiles, csa }, rs)) if (!hasLeft(c.keys.driver)) store.apply(c, AS_OF);
   for (const [fp, st] of Object.entries(s.findings ?? {})) { store.setState(fp, st.state, st.at); if (st.notUseful) store.markNotUseful(fp); }
   const allFindings = store.all();
   const findings = allFindings.filter((f) => f.state === "open" || f.state === "acknowledged");
 
   const unitLedger = verified.flatMap((e) => evaluateEvent(e, rs, { asOf: AS_OF }).filter((l) => l.target === "unit").map((l) => ({ ...l, unitId: e.unitId!, event: e })));
   const unitNumber = new Map(units.map((u) => [u.id, u.number]));
-  const viewById = new Map(views.map((v) => [v.id, v])), eventById = new Map(verified.map((e) => [e.id, e]));
+  const viewById = byId, eventById = new Map(verified.map((e) => [e.id, e]));
   const names: FindingNames = {
     asOf: AS_OF, driver: (id) => viewById.get(id)?.name ?? "Unknown driver", truck: (id) => unitNumber.get(id) ?? "–", code: codeLabel,
     csaLine: (company, basic) => csa.find((c) => c.company === company && c.basic === basic)?.threshold ?? CSA_THRESHOLDS[basic] ?? 65,
@@ -155,19 +158,24 @@ function compute(s: AppState, user: User, ds: Dataset) {
   const lastFault = new Map<string, string>();
   for (const e of verified) if (e.type === "violation" && e.unitId) { const k = `${e.unitId}|${e.code}`; if (e.occurredAt > (lastFault.get(k) ?? "")) lastFault.set(k, e.occurredAt); }
   for (const [k, at] of lastFault) if ((workOrdersClosed[k.split("|")[0]] ?? "") >= at.slice(0, 10)) handledTrucks.add(k);
-  const small = smallThings({ events: verified, drivers: views, truck: names.truck, code: codeLabel, handledTrucks, asOf: AS_OF }, rs).filter((x) => !s.done.includes(x.id));
+  const small = smallThings({ events: verified, drivers: everyone, truck: names.truck, code: codeLabel, handledTrucks, asOf: AS_OF }, rs).filter((x) => !s.done.includes(x.id));
+  /** Questions only a person can answer. A late load or camera clip of someone who left no longer changes anything. */
+  const waiting = events.filter((e) => { const q = openDecision(e); return q && !(hasLeft(e.driverId) && (q.tab === "late" || q.tab === "confirm")); });
   return {
-    explain, small,
+    explain, small, waiting,
+    /** Any driver by id, including one who left. `drivers` holds only people who work here now. */
+    driver: (id?: string) => (id ? byId.get(id) : undefined),
+    formerDrivers: former,
     /** Truck number people know ("1003") for an internal id. */
     unitNo: (id?: string) => (id ? unitNumber.get(id) ?? "–" : "–"),
     /** One part of a pattern (driver, truck, code, state…) in words people know, never an internal id. */
-    keyLabel: (k: string) => views.find((v) => v.id === k)?.name ?? (unitNumber.has(k) ? `Truck ${unitNumber.get(k)}` : /^\d+\./.test(k) ? codeLabel(k) : k),
+    keyLabel: (k: string) => byId.get(k)?.name ?? (unitNumber.has(k) ? `Truck ${unitNumber.get(k)}` : /^\d+\./.test(k) ? codeLabel(k) : k),
     /** Every pattern finding in every state (open, acknowledged, snoozed, resolved, dismissed). */
     allFindings,
     /** Share of findings marked "Not useful", per pattern kind (0–1). */
     falseAlarm: store.falseAlarmRates(),
     /** The reference date for every age/window calculation ("today"). */
-    asOf: AS_OF, source: ds.source, workOrders, notes: ds.notes, homeTrips: ds.homeTrips.filter((h) => drivers.some((d) => d.id === h.driverId)), rs, events, verified, drivers: views, units, findings, alerts: alerts.filter((a) => !s.done.includes(a.id)), doneCount: alerts.filter((a) => s.done.includes(a.id)).length, unitLedger, csa, fleetRates };
+    asOf: AS_OF, source: ds.source, workOrders, notes: ds.notes, homeTrips: ds.homeTrips.filter((h) => byId.has(h.driverId) && !hasLeft(h.driverId)), rs, events, verified, drivers: views, units, findings, alerts: alerts.filter((a) => !s.done.includes(a.id)), doneCount: alerts.filter((a) => s.done.includes(a.id)).length, unitLedger, csa, fleetRates };
 }
 
 function buildAlerts(AS_OF: string, views: DriverView[], verified: FleetEvent[], findings: Finding[], unitNumbers: Map<string, string>, rs: RuleSet, explain: (f: Finding) => { headline: string; why: string }, inRepair: Set<string>): Alert[] {

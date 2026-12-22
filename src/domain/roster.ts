@@ -110,7 +110,7 @@ export type PlannedDriver = { row: RosterRow; status: "new" | "update" | "same";
  * Same person = same CDL, else same name in the same company. A blank cell never erases what is already stored.
  * `unitId` turns a truck number into its id (undefined while only checking, when the truck may not exist yet).
  */
-export function planRoster(rows: RosterRow[], existing: DriverRecord[], deps: { hash: (cdl: string, state: string) => string; newId: () => string; unitId: (company: string, truck: string) => string | undefined }) {
+export function planRoster(rows: RosterRow[], existing: DriverRecord[], deps: { hash: (cdl: string, state: string) => string; newId: () => string; unitId: (company: string, truck: string) => string | undefined; /** Last day of a driver who left. */ leftOn?: (driverId: string) => string | undefined }) {
   const byCdl = new Map(existing.filter((d) => d.cdl_hash).map((d) => [d.cdl_hash!, d]));
   const byName = new Map<string, DriverRecord[]>();
   const nameKey = (c: string, n: string) => `${c}|${n.toLowerCase().replace(/\s+/g, " ").trim()}`;
@@ -129,6 +129,8 @@ export function planRoster(rows: RosterRow[], existing: DriverRecord[], deps: { 
       if (!prev && named.length) note = "Same name as another driver, different CDL: added separately";
     }
     if (prev && taken.has(prev.id)) { no(`same driver as line ${taken.get(prev.id)}`); continue; }
+    const left = prev && deps.leftOn?.(prev.id);
+    if (left) { no(`marked as left on ${left}. If they are back, press "Bring back" on their page first`); continue; }
     if (prev) taken.set(prev.id, row.line);
     const unit = row.truck ? deps.unitId(row.companyId, row.truck) : undefined;
     const record: DriverRecord = {

@@ -61,9 +61,9 @@ describe("explaining a pattern", () => {
     expect(t["What it costs"]).toContain("−36 on the truck");
     expect(t["When it clears"]).toContain("Jan 19, 2027"); // Oct 21 + 90 days leaves two
   });
-  it("two violations on one inspection are called out as a possible duplicate", () => {
-    const evs = [1, 2].map(() => ev({ code: "395.8E", externalRef: "TXSAME", attributes: { severity: 7 } }));
-    expect(explainFinding(finding(driverRepeats({ events: evs, asOf }, RS)[0]), evs, RS, names).why).toBe("2 violations in 1 inspection. Check it isn't a duplicate.");
+  it("violations on one inspection are called out as a possible duplicate", () => {
+    const evs = [1, 2, 3].map(() => ev({ code: "395.8E", externalRef: "TXSAME", attributes: { severity: 7 } }));
+    expect(explainFinding(finding(driverRepeats({ events: evs, asOf }, RS)[0]), evs, RS, names).why).toBe("3 violations in 1 inspection. Check it isn't a duplicate.");
   });
   it("CSA at the line is not described as below it", () => {
     const c = csaLines({ events: [], asOf, csa: [{ company: "OSY", basic: "Hours of Service", percentile: 65, threshold: 65 }] }, RS)[0];

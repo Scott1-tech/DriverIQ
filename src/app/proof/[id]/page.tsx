@@ -17,7 +17,7 @@ export default async function Proof({ params }: { params: Promise<{ id: string }
   const e = model.events.find((x) => x.id === id);
   if (!e) notFound();
   const lines = evaluateEvent(e, model.rs, { asOf: model.asOf });
-  const d = model.drivers.find((x) => x.id === e.driverId);
+  const d = model.driver(e.driverId);
   const title = e.attributes.title ?? (e.code ? codeLabel(e.code) : e.type.replace("_", " "));
   const todo = openDecision(e);
   const facts = explainEvent(e, model.rs, model.asOf, { title, driver: d?.name, truck: e.unitId ? model.unitNo(e.unitId) : undefined });

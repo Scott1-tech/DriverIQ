@@ -14,7 +14,7 @@ export interface SmallThing {
 export interface SmallThingInputs {
   /** Verified events only. */
   events: FleetEvent[];
-  drivers: { id: string; companyId: CompanyId; name: string; cdlExpires: string; medExpires: string }[];
+  drivers: { id: string; companyId: CompanyId; name: string; cdlExpires: string; medExpires: string; leftOn?: string }[];
   truck: (id: string) => string;
   code: (code: string) => string;
   /** Truck + code pairs ("unit|code") that already have an open alert or a finished repair. */
@@ -31,10 +31,12 @@ const groupBy = <T>(xs: T[], key: (x: T) => string) => { const m = new Map<strin
 export function smallThings(i: SmallThingInputs, rules: RuleSet): SmallThing[] {
   const out: SmallThing[] = [];
   const names = new Map(i.drivers.map((d) => [d.id, d.name]));
+  const left = new Set(i.drivers.filter((d) => d.leftOn).map((d) => d.id));
   const who = (id?: string) => (id && names.get(id)) || "Unknown driver";
   const events = [...i.events].filter((e) => e.occurredAt <= i.asOf).sort((a, b) => b.occurredAt.localeCompare(a.occurredAt));
 
   for (const e of events) {
+    if (e.driverId && left.has(e.driverId)) continue; // they left: nothing to coach
     const d = openDecision(e), on = shortDate(e.occurredAt, i.asOf);
     if (d?.tab === "confirm") out.push({ id: `small-confirm-${e.id}`, kind: "confirm", companyId: e.companyId, title: `${who(e.driverId)}: ${e.attributes.title ?? "record"} not checked`, why: `${on}. Costs nothing until someone checks it.`, action: d.label, href: `/proof/${e.id}`, checkable: false });
     if (d?.tab === "late") out.push({ id: `small-cause-${e.id}`, kind: "cause", companyId: e.companyId, title: `${who(e.driverId)}: late load has no cause`, why: `${e.externalRef}, ${on}. Without a cause it never counts.`, action: d.label, href: `/proof/${e.id}`, checkable: false });
@@ -59,6 +61,7 @@ export function smallThings(i: SmallThingInputs, rules: RuleSet): SmallThing[] {
   }
 
   for (const d of i.drivers) {
+    if (d.leftOn) continue;
     const missing = [!hasDate(d.cdlExpires) && "CDL", !hasDate(d.medExpires) && "medical card"].filter(Boolean);
     if (missing.length) out.push({ id: `small-dates-${d.id}`, kind: "dates", companyId: d.companyId, title: `${d.name}: no ${missing.join(" or ")} expiry date`, why: "Without a date the app can't warn you before it expires.", action: "Add date", href: `/drivers/${d.id}?tab=documents`, checkable: false });
   }
