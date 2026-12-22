@@ -1,3 +1,5 @@
+import { codeInfo } from "./seed";
+import { findCode } from "@/domain/codes";
 import { BUILT_IN_LIBRARY, type CodeLibrary } from "@/domain/codes";
 
 /**
@@ -10,3 +12,6 @@ export const currentLibrary = (): CodeLibrary => cached;
 export function replaceLibrary(next: Partial<CodeLibrary> & { version: number }) {
   cached = { version: next.version, codes: next.codes?.length ? next.codes : cached.codes, crashTypes: next.crashTypes?.length ? next.crashTypes : cached.crashTypes };
 }
+
+/** Short name of a violation code: ours when we have one, else FMCSA's description from the loaded library, else the code. */
+export const codeLabel = (code?: string) => codeInfo(code)?.label ?? findCode(cached, code)?.description ?? code ?? "–";

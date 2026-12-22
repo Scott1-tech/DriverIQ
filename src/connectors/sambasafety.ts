@@ -34,6 +34,7 @@ export function normalizeMvr(company: CompanyId, v: MvrViolation): CanonicalEven
 
 export const sambasafety: Connector = {
   source: "sambasafety",
+  companies: () => [(process.env.SAMBASAFETY_COMPANY ?? "PTG") as CompanyId],
   isConfigured: () => !!(process.env.SAMBASAFETY_CLIENT_ID && process.env.SAMBASAFETY_CLIENT_SECRET && process.env.SAMBASAFETY_BASE_URL),
   async *pull(ctx: SyncContext): AsyncIterable<RawRecord> {
     const f = ctx.fetch ?? fetch;

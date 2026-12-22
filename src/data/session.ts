@@ -1,3 +1,4 @@
+import { cache } from "react";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import type { Role, User } from "@/domain/access";
@@ -23,17 +24,23 @@ export async function currentUser(): Promise<{ user: User; state: AppState; live
   const sb = await userClient();
   const { data: auth } = await sb.auth.getUser();
   if (!auth.user) redirect("/login");
-  const [{ data: m }, { data: rv }, { data: fa }] = await Promise.all([
+  const { fetchAll } = await import("@/db/repo");
+  const [{ data: m, error }, { data: rv }, fa, done, { data: tk }] = await Promise.all([
     sb.from("memberships").select("company_id, role"),
     sb.from("rule_versions").select("ruleset").order("version", { ascending: false }).limit(1).maybeSingle(),
-    sb.from("finding_actions").select("fingerprint, state, not_useful, at").order("at", { ascending: true }),
+    fetchAll((a, b) => sb.from("finding_actions").select("fingerprint, state, not_useful, at").order("at").range(a, b)),
+    fetchAll((a, b) => sb.from("alerts").select("id").gte("done_at", "2000-01-01").order("id").range(a, b)),
+    sb.from("tasks").select("created_at, kind, title, finding").eq("status", "open").order("created_at", { ascending: false }).limit(200),
   ]);
   const findings: AppState["findings"] = {};
-  for (const r of fa ?? []) findings[r.fingerprint] = { state: r.state, notUseful: r.not_useful || !!findings[r.fingerprint]?.notUseful, at: r.at };
+  if (error) throw new Error(`Database read failed: ${error.message}`);
+  if (!m?.length) throw new Error("No membership: this account has no company access yet.");
+  for (const r of fa) findings[r.fingerprint] = { state: r.state, notUseful: r.not_useful || !!findings[r.fingerprint]?.notUseful, at: r.at };
   const memberships = (m ?? []).map((x) => ({ company: x.company_id, role: x.role as Role }));
   const user: User = { id: auth.user.id, name: auth.user.email ?? "User", memberships };
   const top = memberships.reduce<Role>((best, x) => (RANK.indexOf(x.role) > RANK.indexOf(best) ? x.role : best), "viewer");
-  return { user, live: true, state: { ...state, findings, role: top, companies: memberships.map((x) => x.company), rules: (rv?.ruleset as RuleSet | undefined) ?? state.rules } };
+  return { user, live: true, // Everything the team shares comes from the database; nothing from this browser.
+    state: { ...parseState(), findings, done: done.map((x) => x.id), tasks: (tk ?? []).map((t) => ({ at: t.created_at, kind: t.kind, title: t.title, finding: t.finding ?? undefined })), role: top, companies: memberships.map((x) => x.company), rules: (rv?.ruleset as RuleSet | undefined) ?? undefined } };
 }
 
 let libLoadedAt = 0;
@@ -50,20 +57,19 @@ async function refreshLibrary() {
   } catch { /* keep the built-in library */ }
 }
 
-/** Everything a page needs: user, state and the computed fleet model. */
-export async function loadPageContext() {
+/** Everything a page needs: user, state and the computed fleet model. Cached per request: layout and page share one read. */
+export const loadPageContext = cache(async () => {
   const { user, state, live } = await currentUser();
   if (live) await refreshLibrary();
   const ds = await loadDataset();
   return { state, user, live, model: getModel(state, user, ds) };
-}
+});
 
 export type LayoutContext =
   | { kind: "signed_out" }
   | { kind: "setup_needed"; message: string }
   | ({ kind: "ok" } & Awaited<ReturnType<typeof loadPageContext>>);
 
-/** Never throws: the layout wraps /login too, so it must cope with no user and with an empty database. */
 /** Like loadPageContext, but never throws (the layout also wraps /login and /setup). */
 export async function loadLayoutContext(): Promise<LayoutContext> {
   if (isAuthConfigured()) {

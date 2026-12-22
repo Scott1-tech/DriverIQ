@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { loadPageContext } from "@/data/session";
-import { codeInfo } from "@/data/seed";
+import { codeLabel } from "@/data/library";
 import { Card, MiniBar, Ring, ScoreBadge, Spark, Avatar, Chip, Trend } from "@/components/ui";
 import { CsaPanel } from "@/components/CsaPanel";
 import { StateMap } from "@/components/StateMap";
@@ -28,7 +28,7 @@ export default async function Overview({ searchParams }: { searchParams: SP }) {
   const scored = drivers.filter((d) => d.score != null);
   const fleet = (i?: number) => { const xs = scored.map((d) => (i == null ? d.score! : d.monthly[i].score)).filter((x): x is number => x != null); return xs.length ? Math.round(xs.reduce((a, b) => a + b, 0) / xs.length) : null; };
   const fleetScore = fleet();
-  const weekly = Array.from({ length: 12 }, (_, i) => fleet(Math.min(11, Math.round(i * (11 / 11)))));
+  const weekly = Array.from({ length: 12 }, (_, i) => { const xs = drivers.map((d) => d.weekly[i]).filter((x): x is number => x != null); return xs.length ? Math.round(xs.reduce((a, b) => a + b, 0) / xs.length) : null; });
   const tiers = { low: scored.filter((d) => d.tier === "low").length, medium: scored.filter((d) => d.tier === "medium").length, high: scored.filter((d) => d.tier === "high").length };
   const alerts = inCo(model.alerts);
   const ak = (k: string) => alerts.filter((a) => a.kind === k).length;
@@ -125,7 +125,7 @@ export default async function Overview({ searchParams }: { searchParams: SP }) {
               <div className="mb-2 text-xs font-semibold uppercase text-slate-500">Hot spots</div>
               <ul className="space-y-2">
                 {hot.map(([k, n]) => { const [st, code] = k.split("|"); return (
-                  <li key={k} className="flex items-center gap-2 text-sm"><b className="w-7">{st}</b><span className="truncate text-slate-600" title={code}>{codeInfo(code)?.label ?? code}</span><span className="num ml-auto rounded-md bg-red-50 px-2 font-bold text-[var(--act)]">{n}</span></li>
+                  <li key={k} className="flex items-center gap-2 text-sm"><b className="w-7">{st}</b><span className="truncate text-slate-600" title={code}>{codeLabel(code)}</span><span className="num ml-auto rounded-md bg-red-50 px-2 font-bold text-[var(--act)]">{n}</span></li>
                 ); })}
               </ul>
             </div>

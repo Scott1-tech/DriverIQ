@@ -90,7 +90,7 @@ export default async function Patterns({ searchParams }: { searchParams: Promise
       <div className="grid gap-5 lg:grid-cols-2">
         <Card title="Truck repeats">
           <ul className="space-y-2">{findings.filter((f) => f.kind === "truck_repeat").map((f) => { const evs = ev.filter((e) => f.eventIds.includes(e.id)); return (
-            <li key={f.fingerprint}><Link href={`/trucks/${f.keys.unit}`} className="flex items-center gap-3 rounded-xl bg-slate-50 p-3"><b><IT name="truck">{f.keys.unit.slice(1)}</IT></b><span className="text-sm">{libEntry(f.keys.code)?.description ?? f.keys.code}</span><span className="ml-auto"><Squares n={f.count} /></span><span className="text-xs text-slate-500">{new Set(evs.map((e) => e.driverId)).size} drivers</span></Link></li>
+            <li key={f.fingerprint}><Link href={`/trucks/${f.keys.unit}`} className="flex items-center gap-3 rounded-xl bg-slate-50 p-3"><b><IT name="truck">{model.unitNo(f.keys.unit)}</IT></b><span className="text-sm">{libEntry(f.keys.code)?.description ?? f.keys.code}</span><span className="ml-auto"><Squares n={f.count} /></span><span className="text-xs text-slate-500">{new Set(evs.map((e) => e.driverId)).size} drivers</span></Link></li>
           ); })}{!findings.some((f) => f.kind === "truck_repeat") && <li className="text-sm text-slate-500">None</li>}</ul>
         </Card>
         <Card title="Fleet code trends · 30d vs 90d">
@@ -136,7 +136,7 @@ export default async function Patterns({ searchParams }: { searchParams: Promise
         </Card>
         <Card title="Open findings" right={<span className="text-xs text-slate-500">false alarms: {Object.entries(model.falseAlarm).filter(([, v]) => v > 0).map(([k, v]) => `${k.split("_")[0]} ${Math.round(v * 100)}%`).join(" · ") || "none"}</span>}>
           <ul className="max-h-80 divide-y divide-slate-100 overflow-y-auto text-sm">{findings.filter((f) => !kind || f.kind === kind).slice(0, 60).map((f) => (
-            <li key={f.fingerprint} className="flex items-center gap-2 py-2"><span className="pill bg-slate-100 text-xs">{f.kind.replace("_", " ")}</span><span className="truncate">{Object.values(f.keys).map((x) => (x.startsWith("D") && x.length === 4 ? name(x) : x)).join(" · ")}</span><b className="num ml-auto">{f.count}</b><Link href={`/findings/${encodeURIComponent(f.fingerprint)}`} className="text-xs font-semibold text-sky-700">Evidence</Link></li>
+            <li key={f.fingerprint} className="flex items-center gap-2 py-2"><span className="pill bg-slate-100 text-xs">{f.kind.replace("_", " ")}</span><span className="truncate">{Object.values(f.keys).map(model.keyLabel).join(" · ")}</span><b className="num ml-auto">{f.count}</b><Link href={`/findings/${encodeURIComponent(f.fingerprint)}`} className="text-xs font-semibold text-sky-700">Evidence</Link></li>
           ))}</ul>
         </Card>
       </div>

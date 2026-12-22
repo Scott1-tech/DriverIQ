@@ -19,9 +19,9 @@ export default async function Proof({ params }: { params: Promise<{ id: string }
       <h1 className="text-2xl font-bold">{e.attributes.title ?? e.type} <span className="text-base text-slate-500">{e.externalRef}</span></h1>
       <Card title="Source record">
         <dl className="grid grid-cols-[140px_1fr] gap-y-2 text-sm">
-          {([["Source", e.source], ["Record", e.externalRef], ["Date", e.occurredAt.slice(0, 16).replace("T", " ")], ["Code", e.code ?? "–"], ["State", e.state ?? "–"], ["Truck", e.unitId ?? "–"], ["Status", e.status], ["Match", e.matchConfidence?.toFixed(2) ?? "–"]] as const).map(([k, v]) => <><dt className="text-slate-500">{k}</dt><dd className="num font-medium">{v}</dd></>)}
+          {([["Source", e.source], ["Record", e.externalRef], ["Date", e.occurredAt.slice(0, 16).replace("T", " ")], ["Code", e.code ?? "–"], ["State", e.state ?? "–"], ["Truck", model.unitNo(e.unitId)], ["Status", e.status], ["Match", e.matchConfidence?.toFixed(2) ?? "–"]] as const).map(([k, v]) => <><dt className="text-slate-500">{k}</dt><dd className="num font-medium">{v}</dd></>)}
         </dl>
-        <pre className="mt-4 overflow-x-auto rounded-xl bg-slate-50 p-3 text-xs">{JSON.stringify(e.attributes, null, 2)}</pre>
+        <pre className="mt-4 overflow-x-auto rounded-xl bg-slate-50 p-3 text-xs">{JSON.stringify({ ...e.attributes, matchHints: undefined }, null, 2)}</pre>
       </Card>
       {e.type === "violation" && !e.attributes.dispute && state.role !== "viewer" && state.role !== "dispatcher" && (
         <Card title="Open DataQs dispute">

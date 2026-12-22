@@ -13,15 +13,21 @@ import { assertValidTermination } from "@/domain/scoring";
 import { CATEGORIES, COMPANIES, type CompanyId } from "@/domain/types";
 import { TASK_KINDS } from "@/domain/tasks";
 import { SEED } from "@/data/seed";
-import { COOKIE, rulesOf, type AppState, type Decision } from "@/data/state";
+import { COOKIE, packState, rulesOf, type AppState, type Decision } from "@/data/state";
 import { currentUser, getState } from "@/data/session";
+import { isAuthConfigured, userClient } from "@/lib/supabase";
 import * as repo from "@/db/repo";
 
 // ── shared helpers ───────────────────────────────────────────────────────────
+/** Demo mode only: live mode keeps everything in the database. */
 async function save(s: AppState) {
+  if (isAuthConfigured()) return refresh();
   const { notes, history, decisions, done, role, companies, rules, tasks, findings } = s;
-  (await cookies()).set(COOKIE, JSON.stringify({ notes: notes.slice(0, 30), history: history.slice(0, 30), decisions, done, role, companies, rules, tasks: tasks.slice(0, 20), findings }), { path: "/", httpOnly: true, sameSite: "lax", secure: true, maxAge: 60 * 60 * 24 * 30 });
-  revalidatePath("/", "layout");
+  const size = (n: number) => packState({ notes: notes.slice(0, n), history: history.slice(0, n), decisions, done, role, companies, rules, tasks: tasks.slice(0, n), findings });
+  const packed = size(30) ?? size(10) ?? size(3);
+  if (!packed) throw new Error("Demo storage is full. Press Reset demo in Settings.");
+  (await cookies()).set(COOKIE, packed, { path: "/", httpOnly: true, sameSite: "lax", secure: true, maxAge: 60 * 60 * 24 * 30 });
+  refresh();
 }
 const audit = (s: AppState, what: string) => s.history.unshift({ at: new Date().toISOString(), by: s.role, what, version: rulesOf(s).version });
 const refresh = () => revalidatePath("/", "layout");
@@ -64,7 +70,6 @@ export async function resetDemo() {
   refresh();
 }
 export async function signOut() {
-  const { isAuthConfigured, userClient } = await import("@/lib/supabase");
   if (isAuthConfigured()) await (await userClient()).auth.signOut();
   const { redirect } = await import("next/navigation");
   redirect("/login");
@@ -73,9 +78,11 @@ export async function signOut() {
 // ── alerts ───────────────────────────────────────────────────────────────────
 export async function markAlertDone(input: { alertId: string }) {
   const { alertId } = z.object({ alertId: z.string().min(1).max(200) }).parse(input);
-  const { user, state, live } = await currentUser();
-  if (state.role === "viewer") throw new Error("Read only");
-  if (live) await repo.markAlertDone(alertId, user.id);
+  const { user, live, model } = await (await import("@/data/session")).loadPageContext();
+  const alert = model.alerts.find((x) => x.id === alertId); // only alerts this user can see
+  if (!alert) return refresh(); // already done, or no longer true
+  if (!can.assignCause(user, alert.companyId)) throw new Error("Read only");
+  if (live) { await repo.markAlertDone(alert, user.id); return refresh(); }
   const s = await getState();
   if (!s.done.includes(alertId)) s.done.push(alertId);
   audit(s, `Alert done · ${alertId}`);
@@ -148,7 +155,45 @@ export async function reviewAccident(input: { eventId: string }, formData: FormD
     if (!can.decideFault(user, companyId)) throw new Error("Not allowed");
     await repo.saveAccidentReview(companyId, eventId, user.id, { ...r, evidence });
   }
+  if (!live) await recordDemoDecision(eventId, { reason: r.reason.slice(0, 300), crashType: r.crashType }, `Accident review · ${eventId}`);
   await setAccidentFault({ eventId, fault: r.decision });
+}
+
+const ConfirmInput = z.object({ eventId: EventId, confirmed: z.boolean() });
+/** An MVR hit or a phone/seatbelt camera event counts only after a person has looked at it. */
+export async function confirmRecord(input: z.input<typeof ConfirmInput>) {
+  const { eventId, confirmed } = ConfirmInput.parse(input);
+  const { user, live, model } = await (await import("@/data/session")).loadPageContext();
+  const e = model.events.find((x) => x.id === eventId);
+  if (!e || (e.type !== "mvr_item" && e.type !== "safety_event")) throw new Error("Unknown record");
+  if (!can.decideFault(user, e.companyId)) throw new Error("Not allowed");
+  if (live) {
+    await repo.recordConfirmation({ eventId, companyId: e.companyId, field: e.type === "mvr_item" ? "mvrVerified" : "reviewerConfirmed", confirmed });
+    await repo.auditRow(user.id, e.companyId, `${confirmed ? "Confirmed" : "Rejected"} · ${e.externalRef}`);
+    return refresh();
+  }
+  await recordDemoDecision(eventId, confirmed ? { confirmed } : { reject: true }, `${confirmed ? "Confirmed" : "Rejected"} · ${e.externalRef}`);
+}
+
+const Day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Pick a date");
+const DriverInput = z.object({
+  companyId: CompanySchema, name: z.string().trim().min(3, "Full name is too short").max(80), truck: z.string().trim().min(1, "Truck number is required").max(12), truckSince: Day,
+  cdl: z.string().trim().regex(/^[A-Za-z0-9 -]{5,20}$/, "CDL number: 5–20 letters and digits").transform((x) => x.replace(/[ -]/g, "").toUpperCase()), cdlState: z.string().regex(/^[A-Z]{2}$/),
+  hireDate: Day, cdlExpires: Day.optional(), medExpires: Day.optional(),
+});
+export type AddDriverResult = { error?: string; id?: string; name?: string };
+export async function addDriver(_prev: AddDriverResult, formData: FormData): Promise<AddDriverResult> {
+  const { user, live } = await currentUser();
+  const parsed = DriverInput.safeParse(Object.fromEntries([...formData].filter(([k, v]) => !k.startsWith("$") && v !== "")));
+  if (!parsed.success) return { error: parsed.error.issues[0].message };
+  if (!can.logCoaching(user, parsed.data.companyId)) return { error: "You can't add drivers to this company" };
+  if (!live) return { error: "This is sample data, so nothing is saved. Sign in to your own database to add drivers." };
+  try {
+    const id = await repo.createDriver(parsed.data);
+    await repo.auditRow(user.id, parsed.data.companyId, `Driver added · ${parsed.data.name} · truck ${parsed.data.truck}`);
+    refresh();
+    return { id, name: parsed.data.name };
+  } catch (e) { return { error: (e as Error).message }; }
 }
 
 // ── coaching, documents, termination ─────────────────────────────────────────
@@ -171,7 +216,7 @@ export async function createCoachingSheet(input: { code: string; driverId: strin
   const { user, live } = await currentUser();
   const companyId = driverId ? await companyOfDriver(driverId, live) : user.memberships[0]?.company;
   if (!companyId || !can.logCoaching(user, companyId)) throw new Error("Not allowed");
-  if (live) await repo.saveCoachingSheet(companyId, driverId, code, user.id);
+  if (live) { await repo.saveCoachingSheet(companyId, driverId, code, user.id); await repo.auditRow(user.id, companyId, `Coaching sheet ${code}`); }
   const s = await getState();
   if (driverId && !live) s.notes.unshift({ driverId, at: new Date().toISOString().slice(0, 10), by: s.role, topic: `Coaching sheet · ${code}`, signed: false });
   audit(s, `Coaching sheet ${code}${driverId ? ` · ${driverId}` : ""}`);
@@ -215,7 +260,7 @@ export async function setFindingState(input: z.input<typeof FindingStateInput>) 
   const { fingerprint, companyId, state, notUseful } = FindingStateInput.parse(input);
   const { user, live } = await currentUser();
   if (!can.decideFault(user, companyId)) throw new Error("Not allowed");
-  if (live) await repo.insertFindingAction({ fingerprint, companyId, state, notUseful, userId: user.id });
+  if (live) { await repo.insertFindingAction({ fingerprint, companyId, state, notUseful, userId: user.id }); await repo.auditRow(user.id, companyId, `Finding ${state}${notUseful ? " · not useful" : ""} · ${fingerprint.slice(0, 60)}`); }
   const s = await getState();
   s.findings[fingerprint] = { state, notUseful: notUseful || !!s.findings[fingerprint]?.notUseful, at: new Date().toISOString() };
   audit(s, `Finding ${state}${notUseful ? " · not useful" : ""} · ${fingerprint.slice(0, 40)}`);
@@ -260,7 +305,7 @@ export async function saveSettings(formData: FormData) {
   const activeCompanies = formData.get("active_present") ? (active.length === COMPANIES.length ? undefined : active) : prev.activeCompanies;
   if (activeCompanies && !activeCompanies.length) throw new Error("Keep at least one company active");
   const next = newRuleVersion(prev, { weights, rules, patterns, bands, truckFaultCodes: codes, typeRules, activeCompanies }, new Date().toISOString());
-  if (live) { await repo.insertRuleVersion(next.version, next, user.id); return refresh(); }
+  if (live) { await repo.insertRuleVersion(next.version, next, user.id); await repo.auditRow(user.id, null, `Rules v${next.version} saved · all drivers re-scored`); return refresh(); }
   const s = await getState();
   s.rules = next;
   s.history.unshift({ at: next.createdAt, by: s.role, what: "Rules changed · all drivers re-scored", version: next.version });
@@ -287,6 +332,7 @@ export async function verifyCompany(input: { companyId: string }, formData: Form
   const dot = asDot(String(formData.get("dot") ?? "").trim()), mc = asMc(String(formData.get("mc") ?? "").trim());
   const info = await verifyCarrier(dot, mc);
   if (live) await repo.saveCompanyVerification(companyId, { ...info, mc });
+  if (live) await repo.auditRow(user.id, companyId, `Verified ${companyId} with FMCSA · ${info.legalName ?? "?"}`);
   const s = await getState();
   s.history.unshift({ at: info.checkedAt, by: s.role, what: `Verified ${companyId} with FMCSA: ${info.legalName ?? "?"} · ${info.allowedToOperate ? "authorized" : "NOT authorized"}`, version: rulesOf(s).version });
   await save(s);

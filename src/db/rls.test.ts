@@ -36,6 +36,18 @@ describe.skipIf(!url)("row-level security (real Postgres)", () => {
     expect((await asUser(PTG, "select company_id from events")).map((r) => r.company_id)).toEqual(["PTG"]);
     expect((await asUser(OSY, "select company_id from events")).map((r) => r.company_id)).toEqual(["OSY"]);
   });
+  it("partitions can't be read around the company rule", async () => {
+    expect(await asUser(PTG, "select * from events_default")).toHaveLength(0);
+  });
+  it("audit rows without a company need a signed-in user", async () => {
+    await db`insert into audit_log (table_name, op) values ('app','NOTE')`;
+    const anon = await db.begin(async (tx) => { await tx.unsafe("grant usage on schema public to authenticated; set local role authenticated"); return tx.unsafe("select * from audit_log"); });
+    expect(anon).toHaveLength(0);
+  });
+  it("the migrations alone let signed-in users read and the server write", async () => {
+    const [g] = await db`select has_table_privilege('service_role','public.events','insert') w, has_table_privilege('anon','public.events','select') a`;
+    expect(g).toMatchObject({ w: true, a: false });
+  });
   it("a user with no membership sees nothing", async () => {
     expect(await asUser("33333333-3333-3333-3333-333333333333", "select * from events")).toHaveLength(0);
   });

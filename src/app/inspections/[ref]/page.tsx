@@ -27,7 +27,7 @@ export default async function Inspection({ params }: { params: Promise<{ ref: st
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div><h1 className="text-2xl font-bold">Inspection <span className="font-mono">{ref}</span></h1>
           <div className="text-sm text-slate-500">Level {insp.attributes.level ?? "–"} · {insp.occurredAt.slice(0, 16).replace("T", " ")} · {insp.state ?? "–"}{insp.attributes.county ? ` · ${insp.attributes.county} Co.` : ""}</div></div>
-        <div className="text-sm">{d ? <Link href={`/drivers/${d.id}`} className="font-semibold text-sky-700"><IT name="driver">{d.name}</IT></Link> : "Driver unmatched"} · {insp.unitId ? <Link href={`/trucks/${insp.unitId}`} className="text-sky-700"><IT name="truck">{insp.unitId.slice(1)}</IT></Link> : "–"} <span className="pill ml-2 bg-slate-100">match {(insp.matchConfidence ?? 0).toFixed(2)}</span></div>
+        <div className="text-sm">{d ? <Link href={`/drivers/${d.id}`} className="font-semibold text-sky-700"><IT name="driver">{d.name}</IT></Link> : "Driver unmatched"} · {insp.unitId ? <Link href={`/trucks/${insp.unitId}`} className="text-sky-700"><IT name="truck">{model.unitNo(insp.unitId)}</IT></Link> : "–"} <span className="pill ml-2 bg-slate-100">match {(insp.matchConfidence ?? 0).toFixed(2)}</span></div>
       </div>
       <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
         <Tile icon="violation" label="Violations" value={viol.length} />

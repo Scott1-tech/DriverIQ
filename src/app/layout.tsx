@@ -16,8 +16,8 @@ function SetupNeeded({ message }: { message: string }) {
         <div className="text-2xl font-extrabold">Driver<span className="text-sky-600">IQ</span> · setup</div>
         {missingTables ? (
           <p className="text-sm">Database is empty. <a href="/setup" className="font-semibold text-sky-700">Run first setup →</a></p>
-        ) : /membership|company/i.test(message) ? (
-          <p className="text-sm">Your user has no company access. Run the last block of <code>setup.sql</code> with your email.</p>
+        ) : /membership/i.test(message) ? (
+          <p className="text-sm">You are signed in, but this account has no company access yet. <a href="/setup?reset=1" className="font-semibold text-sky-700">Fix it with your setup code →</a></p>
         ) : (
           <p className="text-sm">Could not load data.</p>
         )}

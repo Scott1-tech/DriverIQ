@@ -28,9 +28,11 @@ Secrets are never put in code or chat. Add them in **Vercel → Project → Sett
 | `SOCRATA_APP_TOKEN` | data.transportation.gov (optional, raises the request limit) | yes |
 | `FMCSA_VIOLATIONS_DATASET` | dataset id from data.transportation.gov | no |
 | `DATATRUCK_API_TOKEN` | DataTruck | yes |
+| `DATATRUCK_COMPANY` (default `PTG`), `DATATRUCK_API_TOKEN_OSY` / `_CFT` / `_RMR` / `_G1` | One token = one company. Records are never copied to the other companies | token: yes |
 | `DATATRUCK_BASE_URL` | DataTruck support | no |
 | `DATATRUCK_AUTH_SCHEME` | DataTruck support: `Bearer`, `Token` or `header:X-Api-Key` | no |
 | `SAMBASAFETY_CLIENT_ID`, `SAMBASAFETY_CLIENT_SECRET`, `SAMBASAFETY_API_KEY` | SambaSafety | yes |
+| `SAMBASAFETY_COMPANY` (default `PTG`) | Which company the account covers | no |
 | `SAMBASAFETY_BASE_URL` | SambaSafety (sandbox or production) | no |
 
 ## 3. FMCSA / CSA

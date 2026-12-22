@@ -34,7 +34,7 @@ export default async function Drivers({ searchParams }: { searchParams: Promise<
           {list.map((d, i) => { const f = facts.get(d.id)!; return (
             <tr key={d.id}>
               <td className="num text-slate-500">{i + 1}</td>
-              <td><Link href={`/drivers/${d.id}`} className="flex items-center gap-3"><Avatar initials={d.initials} size={30} /><div><div className="font-medium">{d.name}</div><div className="text-xs text-slate-500">{d.companyId} · {d.unitId.slice(1)}</div></div></Link></td>
+              <td><Link href={`/drivers/${d.id}`} className="flex items-center gap-3"><Avatar initials={d.initials} size={30} /><div><div className="font-medium">{d.name}</div><div className="text-xs text-slate-500">{d.companyId} · {model.unitNo(d.unitId)}</div></div></Link></td>
               <td><div className="flex items-center gap-2"><ScoreBadge score={d.score} /><div className="w-16">{d.score != null && <MiniBar value={d.score} />}</div><Trend delta={d.trend} /></div></td>
               <td><div className="flex max-w-56 flex-wrap gap-1">{f.types.filter((t) => t !== "clean").slice(0, 3).map((t) => <Link key={t} href={q({ type: t })} className="pill bg-slate-100 text-xs text-slate-600">{TYPE_LABEL[t]}</Link>)}{f.types.includes("clean") && <span className="pill bg-green-50 text-xs text-[var(--good)]">Clean</span>}</div></td>
               <td className="num text-right">{f.violations12}</td>

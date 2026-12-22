@@ -45,6 +45,9 @@ export function normalizeBasics(company: CompanyId, payload: unknown): CsaBasic[
   });
 }
 
+/** FMCSA files use both ISO dates and YYYYMMDD. */
+export const fmcsaDate = (d: string) => { const m = String(d).match(/^(\d{4})(\d{2})(\d{2})$/); return new Date(m ? `${m[1]}-${m[2]}-${m[3]}T00:00:00Z` : d).toISOString(); };
+
 /** Pure: Socrata violation row → canonical event. Driver is NOT known (matched later by truck+time / report #). */
 export function normalizeViolation(company: CompanyId, row: Record<string, string>): CanonicalEvent | null {
   const insp = row.inspection_id ?? row.unique_id ?? row.report_number;
@@ -53,8 +56,8 @@ export function normalizeViolation(company: CompanyId, row: Record<string, strin
   if (!insp || !code || !date) return null;
   return {
     companyId: company, type: "violation", code: String(code).trim(), source: "fmcsa", externalRef: String(insp),
-    occurredAt: new Date(date).toISOString(), state: (row.report_state ?? row.state ?? "").slice(0, 2) || undefined,
-    status: "unmatched", attributes: { matchHints: { vin: row.vin ?? row.vehicle_id_number, plate: row.license_plate ?? row.unit_license, reportNumber: String(insp) }, severity: Number(row.severity_weight ?? row.severity) || 1, oos: /^(y|true|1)$/i.test(row.oos ?? row.oos_indicator ?? ""), title: row.viol_desc ?? row.description },
+    occurredAt: fmcsaDate(date), state: (row.report_state ?? row.state ?? "").slice(0, 2) || undefined,
+    status: "unmatched", attributes: { severity: Number(row.severity_weight ?? row.severity) || undefined, matchHints: { vin: row.vin ?? row.vehicle_id_number, plate: row.license_plate ?? row.unit_license, reportNumber: String(insp) }, oos: /^(y|true|1)$/i.test(row.oos ?? row.oos_indicator ?? ""), title: row.viol_desc ?? row.description },
   };
 }
 
@@ -85,7 +88,7 @@ export function normalizeInspection(company: CompanyId, insp: Record<string, str
   const id = insp.inspection_id ?? insp.unique_id;
   const date = insp.insp_date ?? insp.inspection_date;
   if (!id || !date) return [];
-  const when = new Date(date).toISOString();
+  const when = fmcsaDate(date);
   const truck = units.find((u) => /truck|tractor|power/i.test(u.insp_unit_type_desc ?? u.unit_type_desc ?? "")) ?? units[0];
   const hints = { vin: truck?.insp_unit_vehicle_id_number ?? truck?.vin, plate: truck?.insp_unit_license ?? truck?.license_plate, reportNumber: insp.report_number };
   const state = (insp.report_state ?? "").slice(0, 2) || undefined;
@@ -135,19 +138,24 @@ export const fmcsa: Connector & { basics(c: CompanyId, f?: typeof fetch): Promis
     const json = await getJson(`${QC}/carriers/${CARRIERS[c].dot}/basics?webKey=${process.env.FMCSA_WEBKEY}`, { next: { revalidate: 86_400 } } as RequestInit, f);
     return normalizeBasics(c, json);
   },
-  /** Daily: inspections changed in the last 3 days (36 months on first load), joined with violations and units. */
+  /** Daily. Reports often reach FMCSA weeks after the inspection, so each run looks back 60 days (36 months the first time); unchanged records are skipped later. */
   async *pull(ctx: SyncContext): AsyncIterable<RawRecord> {
     const f = ctx.fetch ?? fetch;
     const dot = CARRIERS[ctx.companyId].dot;
-    const since = (ctx.cursor ? new Date(Date.parse(ctx.cursor) - 3 * 86_400_000) : new Date(Date.now() - 36 * 30 * 86_400_000)).toISOString().slice(0, 10);
+    const since = (ctx.cursor ? new Date(Date.parse(ctx.cursor) - 60 * 86_400_000) : new Date(Date.now() - 36 * 30 * 86_400_000)).toISOString().slice(0, 10);
+    const all = async (ds: string, where: string) => { const out: Record<string, string>[] = []; for await (const x of socrataRows(ds, where, f)) out.push(x); return out; };
+    const flush = async function* (batch: Record<string, string>[]): AsyncIterable<RawRecord> {
+      const ids = `inspection_id in(${batch.map((i) => `'${String(i.inspection_id).replaceAll("'", "")}'`).join(",")})`;
+      const [violations, units] = await Promise.all([all(DATASETS.violations, ids), all(DATASETS.units, ids)]);
+      for (const insp of batch) yield { source: "fmcsa", externalId: `insp:${insp.inspection_id}`, companyId: ctx.companyId, fetchedAt: now(),
+        payload: { inspection: insp, violations: violations.filter((v) => v.inspection_id === insp.inspection_id), units: units.filter((u) => u.inspection_id === insp.inspection_id) } };
+    };
+    let batch: Record<string, string>[] = [];
     for await (const insp of socrataRows(DATASETS.inspections, `dot_number='${dot}' AND insp_date >= '${since}'`, f)) {
-      const id = insp.inspection_id;
-      const [violations, units] = await Promise.all([
-        (async () => { const a: Record<string, string>[] = []; for await (const v of socrataRows(DATASETS.violations, `inspection_id='${id}'`, f)) a.push(v); return a; })(),
-        (async () => { const a: Record<string, string>[] = []; for await (const u of socrataRows(DATASETS.units, `inspection_id='${id}'`, f)) a.push(u); return a; })(),
-      ]);
-      yield { source: "fmcsa", externalId: `insp:${id}`, companyId: ctx.companyId, payload: { inspection: insp, violations, units }, fetchedAt: now() };
+      batch.push(insp);
+      if (batch.length === 100) { yield* flush(batch); batch = []; }
     }
+    if (batch.length) yield* flush(batch);
     await ctx.saveCursor?.(new Date().toISOString());
   },
   normalize(raw) {

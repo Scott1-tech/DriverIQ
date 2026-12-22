@@ -21,17 +21,17 @@ export default async function Status() {
         const [r] = await sql`select to_regclass('public.memberships') is not null as tables,
           (select count(*) from auth.users)::int as users,
           case when to_regclass('public.memberships') is null then 0 else (select count(*) from public.memberships where role = 'admin') end::int as admins`;
-        db = [["Database reachable", true], ["Tables created", r.tables], ["Any user accounts", r.users > 0, `${r.users}`], ["Admin access granted", r.admins > 0, `${r.admins} company memberships`]];
+        db = [["Database reachable", true], ["Tables created", r.tables], ["Any user accounts", r.users > 0], ["Admin access granted", r.admins > 0]];
       } finally { await sql.end(); }
     }
-  } catch (e) { db = [["Database reachable", false, (e as Error).message.slice(0, 120)]]; }
+  } catch (e) { db = [["Database reachable", false]]; console.error("status", e); }
   let auth: [string, boolean | null, string?] = ["Supabase sign-in service reachable", null];
   try {
     if (SB_URL() && SB_ANON()) {
       const r = await fetch(`${SB_URL()}/auth/v1/settings`, { headers: { apikey: SB_ANON()! }, cache: "no-store" });
       auth = ["Supabase sign-in service accepts the key", r.ok, r.ok ? undefined : `HTTP ${r.status}`];
     }
-  } catch (e) { auth = ["Supabase sign-in service reachable", false, (e as Error).message.slice(0, 120)]; }
+  } catch (e) { auth = ["Supabase sign-in service reachable", false];  console.error("status", e); }
   const rows = [...checks, ...db, auth];
   return (
     <div className="mx-auto max-w-lg p-6">

@@ -23,6 +23,12 @@ export default async function Settings() {
     const { listCompanies } = await import("@/db/repo");
     companies = (await listCompanies()).map((r) => ({ id: r.id, name: r.legal_name, dot: r.dot, mc: r.mc, verifiedName: r.verified_name, allowed: r.allowed_to_operate, mcOk: r.mc_matches, at: r.verified_at }));
   }
+  let history = state.history;
+  if (live && admin) {
+    const { serviceDb } = await import("@/db/repo");
+    const { data } = await serviceDb().from("audit_log").select("at, row_data").eq("op", "NOTE").order("at", { ascending: false }).limit(30);
+    history = (data ?? []).map((x) => ({ at: x.at, by: "", what: x.row_data?.what ?? "", version: rs.version }));
+  }
   const verified = companies.filter((c) => c.verifiedName && c.allowed).length;
   const hasKey = !!process.env.FMCSA_WEBKEY;
   let pending: string[] | null = null;
@@ -145,8 +151,8 @@ export default async function Settings() {
         </Card>
         <Card title="Change history" right={<form action={resetDemo}><button className="text-xs text-slate-500 underline">Reset demo</button></form>}>
           <ul className="max-h-64 divide-y divide-slate-100 overflow-y-auto text-sm">
-            {state.history.map((h, i) => <li key={i} className="flex gap-3 py-2"><span className="num text-xs text-slate-500">{h.at.slice(0, 16).replace("T", " ")}</span><span className="flex-1">{h.what}</span><span className="text-xs text-slate-500">{h.by} · v{h.version}</span></li>)}
-            {!state.history.length && <li className="py-2 text-slate-500">No changes</li>}
+            {history.map((h, i) => <li key={i} className="flex gap-3 py-2"><span className="num text-xs text-slate-500">{h.at.slice(0, 16).replace("T", " ")}</span><span className="flex-1">{h.what}</span><span className="text-xs text-slate-500">{h.by} · v{h.version}</span></li>)}
+            {!history.length && <li className="py-2 text-slate-500">No changes</li>}
           </ul>
         </Card>
       </div>

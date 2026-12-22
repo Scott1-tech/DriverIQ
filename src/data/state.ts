@@ -1,4 +1,5 @@
 /** Per-browser demo state (cookie). Replaced by Supabase tables in production. */
+import { deflateRawSync, inflateRawSync } from "node:zlib";
 import { z } from "zod";
 import { DEFAULT_RULESET, type RuleSet } from "@/domain/rules";
 import type { Role } from "@/domain/access";
@@ -10,6 +11,9 @@ export const DecisionSchema = z.object({
   dispute: z.enum(["open", "won", "lost"]).optional(),
   match: z.string().optional(), // driver id confirmed by a person
   reject: z.boolean().optional(),
+  confirmed: z.boolean().optional(), // MVR hit or camera event checked by a person
+  reason: z.string().max(300).optional(),
+  crashType: z.string().max(120).optional(),
   caseNumber: z.string().trim().max(40).optional(),
 });
 export type Decision = z.infer<typeof DecisionSchema>;
@@ -28,8 +32,13 @@ export const AppStateSchema = z.object({
 export type AppState = z.infer<typeof AppStateSchema> & { rules?: RuleSet };
 
 export const COOKIE = "diq_state";
+/** Browsers silently drop a cookie over 4 KB (one saved ruleset is 3.5 KB), so the state is compressed. Null = still too big. */
+export function packState(s: object): string | null {
+  const out = "z." + deflateRawSync(JSON.stringify(s)).toString("base64url");
+  return out.length <= 3900 ? out : null;
+}
 export function parseState(raw?: string): AppState {
-  try { return AppStateSchema.parse(raw ? JSON.parse(raw) : {}) as AppState; } catch { return AppStateSchema.parse({}) as AppState; }
+  try { return AppStateSchema.parse(raw ? JSON.parse(raw.startsWith("z.") ? inflateRawSync(Buffer.from(raw.slice(2), "base64url")).toString() : raw) : {}) as AppState; } catch { return AppStateSchema.parse({}) as AppState; }
 }
 export const rulesOf = (s: AppState): RuleSet => (s.rules as RuleSet | undefined) ?? DEFAULT_RULESET;
 export const ROLE_LABEL: Record<Role, string> = { admin: "Admin", safety_manager: "Safety manager", dispatcher: "Dispatcher", viewer: "Viewer" };

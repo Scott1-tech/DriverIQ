@@ -1,11 +1,12 @@
 /** Builds every read model the screens need from seed + decisions + rules. */
-import { scoreDriver, bandOf, tierOf, evaluateEvent, type DriverScore } from "@/domain/scoring";
+import { scoreDriver, bandOf, tierOf, evaluateEvent, isTruckFault, type DriverScore } from "@/domain/scoring";
 import { FindingStore, runAllPatterns, type Finding } from "@/domain/patterns";
 import type { RuleSet } from "@/domain/rules";
 import { CATEGORIES, type Band, type Category, type CompanyId, type FleetEvent, type Tier } from "@/domain/types";
 import { scopeRows, type User } from "@/domain/access";
-import { AS_OF as SAMPLE_AS_OF, CSA, CSA_THRESHOLDS, codeInfo, type Driver } from "./seed";
+import { AS_OF as SAMPLE_AS_OF, CSA, CSA_THRESHOLDS, type Driver } from "./seed";
 import type { Dataset } from "./dataset";
+import { codeLabel } from "./library";
 import type { AppState } from "./state";
 import { rulesOf } from "./state";
 
@@ -15,7 +16,7 @@ const monthEnd = (asOf: string, k: number) => { const d = new Date(asOf); d.setU
 
 export interface DriverView extends Driver {
   score: number | null; isNew: boolean; band: Band | null; tier: Tier | null; trend: number;
-  categories: Record<Category, number>; monthly: { at: string; score: number | null }[]; result: DriverScore;
+  categories: Record<Category, number>; monthly: { at: string; score: number | null }[]; weekly: (number | null)[]; score30: number | null; result: DriverScore;
   counts: { inspections: number; clean: number; violations: number; disputed: number; accidents: number; preventable: number; claims: number; late: number; lateDriver: number; mvr: number; samsara: number };
   ratePer1000Miles: Record<string, { driver: number; fleet: number }>;
 }
@@ -35,6 +36,8 @@ function applyDecisions(events: FleetEvent[], s: AppState): FleetEvent[] {
     if (d.lateCause) n.attributes.lateCause = d.lateCause;
     if (d.dispute) { n.attributes.dispute = d.dispute; if (d.dispute === "won") n.status = "voided"; }
     if (d.match) { n.driverId = d.match; n.status = "verified"; n.matchConfidence = 1; }
+    if (d.confirmed) { if (n.type === "mvr_item") n.attributes.mvrVerified = true; else n.attributes.reviewerConfirmed = true; }
+    if (d.crashType) n.attributes.crashType = d.crashType;
     if (d.reject) n.status = "voided";
     return n;
   });
@@ -67,29 +70,44 @@ function compute(s: AppState, user: User, ds: Dataset) {
   const byDriver = new Map<string, FleetEvent[]>();
   for (const e of events) if (e.driverId) (byDriver.get(e.driverId) ?? byDriver.set(e.driverId, []).get(e.driverId)!).push(e);
 
-  const harsh = events.filter((e) => e.status === "verified" && e.type === "safety_event" && (e.attributes.behavior === "harsh_brake" || e.attributes.behavior === "following")).length;
   const fleetMiles = drivers.reduce((a, d) => a + d.miles, 0) || 1;
-  const fleetHarshPer1k = ((harsh / fleetMiles) * 1000) * 2; // 6-month window vs 12-month miles
+  // Rule 6: compare a driver with their own company's average, over the same months the rule counts. Using "all companies this
+  // user may see" would give the same driver a different score depending on who is looking.
+  const windowMonths = Math.min(12, rs.rules.harsh_braking.expiresMonths);
+  const isHarsh = (e: FleetEvent) => e.status === "verified" && e.type === "safety_event" && (e.attributes.behavior === "harsh_brake" || e.attributes.behavior === "following");
+  const harshEvents = events.filter(isHarsh);
+  const companyMiles = new Map<string, number>(); for (const d of drivers) companyMiles.set(d.companyId, (companyMiles.get(d.companyId) ?? 0) + d.miles);
+  const harshRateCache = new Map<string, number>();
+  const companyHarshRate = (company: CompanyId, asOf: string) => {
+    const key = `${company}|${asOf}`;
+    if (!harshRateCache.has(key)) {
+      const to = Date.parse(asOf), from = to - windowMonths * 30.4375 * DAY;
+      const n = harshEvents.filter((e) => e.companyId === company && Date.parse(e.occurredAt) > from && Date.parse(e.occurredAt) <= to).length;
+      const miles = (companyMiles.get(company) ?? 0) * (windowMonths / 12);
+      harshRateCache.set(key, miles > 0 ? (n / miles) * 1000 : 0);
+    }
+    return harshRateCache.get(key)!;
+  };
 
-  const behaviorRate = (list: FleetEvent[], b: string, miles: number) => (list.filter((e) => e.type === "safety_event" && e.attributes.behavior === b).length / Math.max(1, miles)) * 1000;
+  const behaviorRate = (list: FleetEvent[], b: string, miles: number) => (list.filter((e) => e.status === "verified" && Date.parse(AS_OF) - Date.parse(e.occurredAt) < 365 * DAY && e.type === "safety_event" && e.attributes.behavior === b).length / Math.max(1, miles)) * 1000;
   const fleetRates = Object.fromEntries(["speeding", "harsh_brake", "following", "phone"].map((b) => [b, behaviorRate(events, b, fleetMiles)]));
 
   const views: DriverView[] = drivers.map((d) => {
     const evs = byDriver.get(d.id) ?? [];
     const scoreAt = (asOf: string) => {
-      const months = Math.max(0, (Date.parse(AS_OF) - Date.parse(asOf)) / (30.4 * DAY));
-      const frac = Math.max(0.05, 1 - months / 12);
-      return scoreDriver({ hireDate: d.hireDate, loadCount: Math.round(d.loads * frac), miles: Math.round(d.miles * frac) }, evs, rs, { asOf, fleetHarshPer1k });
+      return scoreDriver({ hireDate: d.hireDate, loadCount: d.loads, miles: d.miles }, evs, rs, { asOf, fleetHarshPer1k: companyHarshRate(d.companyId, asOf) });
     };
+    const scoredAt = (asOf: string) => (Date.parse(asOf) < Date.parse(d.hireDate) ? null : scoreAt(asOf).total);
     const result = scoreAt(AS_OF);
-    const monthly = Array.from({ length: 12 }, (_, i) => { const at = monthEnd(AS_OF, 11 - i); return { at, score: Date.parse(at) < Date.parse(d.hireDate) ? null : scoreAt(at).total }; });
-    const prev = scoreAt(new Date(Date.parse(AS_OF) - 30 * DAY).toISOString()).total;
+    const monthly = Array.from({ length: 12 }, (_, i) => { const at = monthEnd(AS_OF, 11 - i); const frozen = i < 11 ? ds.frozenScores?.get(`${d.id}|${at.slice(0, 7)}`) : undefined; return { at, score: frozen ?? scoredAt(at) }; });
+    const weekly = Array.from({ length: 12 }, (_, i) => scoredAt(new Date(Date.parse(AS_OF) - (11 - i) * 7 * DAY).toISOString()));
+    const prev = scoredAt(new Date(Date.parse(AS_OF) - 30 * DAY).toISOString());
     const v = (t: string) => evs.filter((e) => e.type === t && e.status === "verified");
-    const viol = v("violation"), acc = v("accident"), loads = v("load");
+    const viol = v("violation"), acc = v("accident"), loads = v("load").filter((e) => e.attributes.late);
     return {
       ...d, result, score: result.total, isNew: result.isNew, categories: result.categories,
       band: result.total == null ? null : bandOf(result.total, rs), tier: result.total == null ? null : tierOf(result.total, rs),
-      trend: result.total != null && prev != null ? result.total - prev : 0, monthly,
+      trend: result.total != null && prev != null ? result.total - prev : 0, monthly, weekly, score30: prev,
       counts: {
         inspections: v("inspection").length, clean: v("inspection").filter((e) => !e.attributes.violationCount).length,
         violations: viol.length, disputed: viol.filter((e) => e.attributes.dispute === "open").length,
@@ -104,20 +122,25 @@ function compute(s: AppState, user: User, ds: Dataset) {
   // Patterns
   const verified = events.filter((e) => e.status === "verified");
   const inspectionsByState: Record<string, number> = {};
-  for (const e of verified) if (e.type === "inspection" && e.state) inspectionsByState[e.state] = (inspectionsByState[e.state] ?? 0) + 1;
+  for (const e of verified) if (e.type === "inspection" && e.state && Date.parse(AS_OF) - Date.parse(e.occurredAt) < rs.patterns.stateHotSpot.windowDays * DAY) inspectionsByState[e.state] = (inspectionsByState[e.state] ?? 0) + 1;
   const workOrdersClosed = Object.fromEntries(ds.workOrders.filter((w) => w.closedAt).map((w) => [w.unitId, w.closedAt!]));
-  const scoreHistory = Object.fromEntries(views.map((v) => [v.id, v.monthly.slice(-2).filter((m) => m.score != null).map((m) => ({ at: m.at, score: m.score! }))]));
+  const scoreHistory = Object.fromEntries(views.map((v) => [v.id, [{ at: new Date(Date.parse(AS_OF) - 30 * DAY).toISOString(), score: v.score30 }, { at: AS_OF, score: v.score }].filter((x): x is { at: string; score: number } => x.score != null)]));
   const behaviorMiles = Object.fromEntries(views.map((v) => [v.id, Math.round(v.miles / 26)]));
-  const csa = ds.source === "db" ? [] : CSA.filter((c) => user.memberships.some((m) => m.company === c.company)).map((c) => ({ ...c, threshold: CSA_THRESHOLDS[c.basic] }));
+  const csa = ds.source === "db" ? ds.csa.filter((c) => user.memberships.some((m) => m.company === c.company)) : CSA.filter((c) => user.memberships.some((m) => m.company === c.company)).map((c) => ({ ...c, threshold: CSA_THRESHOLDS[c.basic] }));
   const store = new FindingStore(rs);
   for (const c of runAllPatterns({ events: verified, asOf: AS_OF, inspectionsByState, workOrdersClosed, scoreHistory, behaviorMiles, csa }, rs)) store.apply(c, AS_OF);
   for (const [fp, st] of Object.entries(s.findings ?? {})) { store.setState(fp, st.state, st.at); if (st.notUseful) store.markNotUseful(fp); }
   const allFindings = store.all();
   const findings = allFindings.filter((f) => f.state === "open" || f.state === "acknowledged");
 
-  const alerts = buildAlerts(AS_OF, views, verified, findings.filter((f) => f.state === "open"), units.map((u) => u.id));
+  const alerts = buildAlerts(AS_OF, views, verified, findings.filter((f) => f.state === "open"), new Map(units.map((u) => [u.id, u.number])), rs);
   const unitLedger = verified.flatMap((e) => evaluateEvent(e, rs, { asOf: AS_OF }).filter((l) => l.target === "unit").map((l) => ({ ...l, unitId: e.unitId!, event: e })));
+  const unitNumber = new Map(units.map((u) => [u.id, u.number]));
   return {
+    /** Truck number people know ("1003") for an internal id. */
+    unitNo: (id?: string) => (id ? unitNumber.get(id) ?? "–" : "–"),
+    /** One part of a pattern (driver, truck, code, state…) in words people know, never an internal id. */
+    keyLabel: (k: string) => views.find((v) => v.id === k)?.name ?? (unitNumber.has(k) ? `Truck ${unitNumber.get(k)}` : /^\d+\./.test(k) ? codeLabel(k) : k),
     /** Every pattern finding in every state (open, acknowledged, snoozed, resolved, dismissed). */
     allFindings,
     /** Share of findings marked "Not useful", per pattern kind (0–1). */
@@ -126,7 +149,7 @@ function compute(s: AppState, user: User, ds: Dataset) {
     asOf: AS_OF, source: ds.source, workOrders: ds.workOrders, notes: ds.notes, homeTrips: ds.homeTrips.filter((h) => drivers.some((d) => d.id === h.driverId)), rs, events, verified, drivers: views, units, findings, alerts: alerts.filter((a) => !s.done.includes(a.id)), doneCount: alerts.filter((a) => s.done.includes(a.id)).length, unitLedger, csa, fleetRates };
 }
 
-function buildAlerts(AS_OF: string, views: DriverView[], verified: FleetEvent[], findings: Finding[], unitIds: string[]): Alert[] {
+function buildAlerts(AS_OF: string, views: DriverView[], verified: FleetEvent[], findings: Finding[], unitNumbers: Map<string, string>, rs: RuleSet): Alert[] {
   const out: Alert[] = [];
   const dv = new Map(views.map((v) => [v.id, v]));
   const recent = (e: FleetEvent, days: number) => Date.parse(AS_OF) - Date.parse(e.occurredAt) < days * DAY;
@@ -136,27 +159,29 @@ function buildAlerts(AS_OF: string, views: DriverView[], verified: FleetEvent[],
     if (!d || !recent(e, 30)) continue;
     if (e.type === "accident" && e.attributes.fault === "preventable")
       out.push({ id: `acc-${e.id}`, kind: "driver", urgency: "act_now", title: "Preventable accident", at: e.occurredAt, source: "Claims", big: d.name.split(" ")[0], unit: `${d.score ?? "New"} score`, visual: { type: "bars", values: d.monthly.slice(-6).map((m) => m.score ?? 0) }, action: "Open review", href: `/drivers/${d.id}`, companyId: d.companyId });
-    if (e.type === "violation" && e.attributes.oos)
+    if (e.type === "violation" && e.attributes.oos && !isTruckFault(e, rs) && e.attributes.dispute !== "open")
       out.push({ id: `oos-${e.id}`, kind: "driver", urgency: "act_now", title: "Driver out-of-service", at: e.occurredAt, source: "FMCSA", big: d.name.split(" ")[0], unit: `${e.code}`, visual: { type: "squares", n: 1 }, action: "Open review", href: `/drivers/${d.id}`, companyId: d.companyId });
-    if (e.type === "mvr_item" && e.attributes.mvrSeverity === "major")
+    if (e.type === "mvr_item" && e.attributes.mvrSeverity === "major" && e.attributes.mvrVerified)
       out.push({ id: `mvr-${e.id}`, kind: "license", urgency: "act_now", title: "MVR major violation", at: e.occurredAt, source: "SambaSafety", big: d.name.split(" ")[0], unit: "major MVR hit", visual: { type: "squares", n: 1 }, action: "Open review", href: `/drivers/${d.id}`, companyId: d.companyId });
   }
   for (const d of views) {
     for (const [doc, date] of [["CDL", d.cdlExpires], ["Medical card", d.medExpires]] as const) {
       const days = Math.ceil((Date.parse(date) - Date.parse(AS_OF)) / DAY);
-      if (days <= 30 && days >= 0)
-        out.push({ id: `exp-${doc}-${d.id}`, kind: "license", urgency: days <= 7 ? "act_now" : "this_week", title: `${doc} expiring`, at: AS_OF, source: "Documents", big: `${days}`, unit: `days · ${d.name}`, visual: { type: "none" }, action: "Request renewal", href: `/drivers/${d.id}?tab=documents`, companyId: d.companyId });
+      if (days <= 30)
+        // 30 / 14 / 7 days are separate alerts, and a renewed document starts over (the date is part of the id).
+        out.push({ id: `exp-${doc}-${d.id}-${date}-${days <= 7 ? 7 : days <= 14 ? 14 : 30}`, kind: "license", urgency: days <= 7 ? "act_now" : "this_week", title: days < 0 ? `${doc} expired` : `${doc} expiring`, at: AS_OF, source: "Documents", big: `${Math.abs(days)}`, unit: `${days < 0 ? "days ago" : "days"} · ${d.name}`, visual: { type: "none" }, action: "Request renewal", href: `/drivers/${d.id}?tab=documents`, companyId: d.companyId });
     }
   }
   // Pattern findings
   for (const f of findings) {
     const first = verified.find((e) => e.id === f.eventIds[0]);
     const companyId = (first?.companyId ?? (f.keys.company as CompanyId)) || "PTG";
-    const base = { id: `f-${f.fingerprint}`, at: AS_OF, finding: f.fingerprint, companyId };
+    // "Done" silences a finding until its count grows by another step (alertStep), then it alerts again.
+    const base = { id: `f-${f.fingerprint}#${Math.floor(f.count / Math.max(1, rs.patterns.alertStep))}`, at: AS_OF, finding: f.fingerprint, companyId };
     if (f.kind === "state_hot_spot")
-      out.push({ ...base, kind: "state", urgency: "this_week", title: `Hot spot · ${f.keys.state}`, source: "Pattern", big: `${f.count}`, unit: `${codeInfo(f.keys.code)?.label ?? f.keys.code} in ${f.keys.state}`, visual: { type: "squares", n: f.count }, action: "Warn drivers", href: `/findings/${encodeURIComponent(f.fingerprint)}` });
-    else if (f.kind === "truck_repeat" && unitIds.includes(f.keys.unit))
-      out.push({ ...base, kind: "truck", urgency: "act_now", title: `Truck ${f.keys.unit.slice(1)} repeat`, source: "Pattern", big: `${f.count}`, unit: `${codeInfo(f.keys.code)?.label ?? f.keys.code} violations`, visual: { type: "squares", n: f.count }, action: "Open work order", href: `/trucks/${f.keys.unit}` });
+      out.push({ ...base, kind: "state", urgency: "this_week", title: `Hot spot · ${f.keys.state}`, source: "Pattern", big: `${f.count}`, unit: `${codeLabel(f.keys.code)} in ${f.keys.state}`, visual: { type: "squares", n: f.count }, action: "Warn drivers", href: `/findings/${encodeURIComponent(f.fingerprint)}` });
+    else if (f.kind === "truck_repeat" && unitNumbers.has(f.keys.unit))
+      out.push({ ...base, kind: "truck", urgency: "act_now", title: `Truck ${unitNumbers.get(f.keys.unit)} repeat`, source: "Pattern", big: `${f.count}`, unit: `${codeLabel(f.keys.code)} violations`, visual: { type: "squares", n: f.count }, action: "Open work order", href: `/trucks/${f.keys.unit}` });
     else if (f.kind === "driver_repeat" && dv.get(f.keys.driver)) {
       const d = dv.get(f.keys.driver)!;
       out.push({ ...base, kind: "driver", urgency: "this_week", title: "Repeat violation", source: "Pattern", big: `${f.count}×`, unit: `${f.keys.group} · ${d.name}`, visual: { type: "squares", n: f.count }, action: "Start coaching", href: `/drivers/${d.id}` });
@@ -164,7 +189,7 @@ function buildAlerts(AS_OF: string, views: DriverView[], verified: FleetEvent[],
       const d = dv.get(f.keys.driver)!;
       out.push({ ...base, kind: "driver", urgency: d.band === "act" ? "act_now" : "this_week", title: "Score drop", source: "Score", big: `−${f.count}`, unit: `points · ${d.name}`, visual: { type: "bars", values: d.monthly.slice(-6).map((m) => m.score ?? 0) }, action: d.band === "act" ? "Open review" : "Start coaching", href: `/drivers/${d.id}` });
     } else if (f.kind === "fleet_trend")
-      out.push({ ...base, kind: "state", urgency: "this_week", title: `${f.keys.company} code trend`, source: "Pattern", big: `${f.count}`, unit: `${codeInfo(f.keys.code)?.label ?? f.keys.code} in 30d`, visual: { type: "squares", n: f.count }, action: "Toolbox talk", href: `/findings/${encodeURIComponent(f.fingerprint)}` });
+      out.push({ ...base, kind: "state", urgency: "this_week", title: `${f.keys.company} code trend`, source: "Pattern", big: `${f.count}`, unit: `${codeLabel(f.keys.code)} in 30d`, visual: { type: "squares", n: f.count }, action: "Toolbox talk", href: `/findings/${encodeURIComponent(f.fingerprint)}` });
     else if (f.kind === "csa_line")
       out.push({ ...base, kind: "state", urgency: f.count >= (CSA_THRESHOLDS[f.keys.basic] ?? 65) ? "act_now" : "this_week", title: `CSA · ${f.keys.basic}`, source: "FMCSA", big: `${f.count}%`, unit: `${f.keys.company} percentile`, visual: { type: "bars", values: [f.count, CSA_THRESHOLDS[f.keys.basic]] }, action: "Safety plan", href: `/?co=${f.keys.company}` });
     else if (f.kind === "behavior_spike" && dv.get(f.keys.driver)) {

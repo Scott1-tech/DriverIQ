@@ -90,7 +90,8 @@ export function truckRepeats(inputs: PatternInputs, rules: RuleSet): Candidate[]
   return out;
 }
 
-export const codeGroup = (code = "") => code.split(/[.(]/)[0] + "." + (code.split(".")[1]?.slice(0, 1) ?? "");
+/** The rule number without its suffix: 392.2-SLLS3 → 392.2, 395.8E → 395.8, 392.16 → 392.16. */
+export const codeGroup = (code = "") => code.match(/^\d+\.\d+/)?.[0] ?? code;
 
 export function driverRepeats(inputs: PatternInputs, rules: RuleSet): Candidate[] {
   const i = inputs, rs = rules;

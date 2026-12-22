@@ -186,7 +186,7 @@ export default async function Companies({ searchParams }: { searchParams: Promis
                 <div className="flex items-center gap-2 text-sm"><b className="num">{e.occurredAt.slice(0, 10)}</b><span>{e.state}</span><span className="text-slate-500">{e.type === "accident" ? "Crash" : `L${e.attributes.level ?? "?"}`}</span>
                   {e.type !== "accident" && (vs.length ? <><span className="pill ml-auto bg-amber-50 text-[var(--watch-text)]">{p} pts</span><span className="pill bg-amber-50">{vs.length} viol</span>{vs.some((v) => v.attributes.oos) && <span className="pill bg-red-50 text-[var(--act)]">OOS</span>}</> : <span className="pill ml-auto bg-teal-50 text-teal-700">clean</span>)}
                   {e.type === "accident" && <span className="pill ml-auto bg-violet-50 text-violet-700">{e.attributes.fault ?? "pending"}</span>}</div>
-                <div className="text-xs text-slate-500">{name(e.driverId)} · {e.unitId?.slice(1) ?? "–"}</div>
+                <div className="text-xs text-slate-500">{name(e.driverId)} · {model.unitNo(e.unitId)}</div>
                 {vs.length > 0 && <div className="mt-1 flex flex-wrap gap-1">{vs.map((v) => <span key={v.id} className="rounded bg-slate-100 px-1.5 font-mono text-xs">{v.code} · s{severity(v)}{v.attributes.oos ? " · OOS" : ""}</span>)}</div>}
               </Link></li>
             ); })}</ul>

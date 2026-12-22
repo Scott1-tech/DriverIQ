@@ -15,7 +15,9 @@ export async function proxy(req: NextRequest) {
   });
   const { data } = await sb.auth.getUser();
   if (!data.user && !req.nextUrl.pathname.startsWith("/login") && !req.nextUrl.pathname.startsWith("/auth") && !req.nextUrl.pathname.startsWith("/setup") && !req.nextUrl.pathname.startsWith("/status")) {
-    return NextResponse.redirect(new URL("/login", req.url));
+    const to = NextResponse.redirect(new URL("/login", req.url));
+    res.cookies.getAll().forEach((c) => to.cookies.set(c)); // keep cookies the session refresh just changed (e.g. cleared)
+    return to;
   }
   return res;
 }

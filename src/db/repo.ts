@@ -11,6 +11,17 @@ function db() {
   if (!isDbConfigured()) throw new Error("Supabase not configured");
   return (client ??= createClient(SB_URL()!, SB_SERVICE()!, { auth: { persistSession: false } }));
 }
+/** Supabase returns at most 1,000 rows per request, silently. Read page by page. `page` must apply a stable order. */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export async function fetchAll<T = any>(page: (from: number, to: number) => PromiseLike<{ data: T[] | null; error: { message: string } | null }>): Promise<T[]> {
+  const size = 1000, out: T[] = [];
+  for (let from = 0; ; from += size) {
+    const { data, error } = await page(from, from + size - 1);
+    if (error) throw new Error(error.message);
+    out.push(...(data ?? []));
+    if ((data?.length ?? 0) < size) return out;
+  }
+}
 export const contentHash = (payload: unknown) => createHash("sha256").update(JSON.stringify(payload)).digest("hex");
 
 export async function getCursor(source: string, companyId: string): Promise<string | undefined> {
@@ -24,28 +35,68 @@ export async function saveCursor(source: string, companyId: string, cursor: stri
 export async function recordError(source: string, companyId: string, message: string) {
   await db().from("connections").upsert({ source, company_id: companyId, last_error: message.slice(0, 500) });
 }
-
-/** Idempotent: same source + external id + content hash is stored once. */
-export async function saveRaw(r: RawRecord, quarantineReason?: string) {
-  const hash = contentHash(r.payload);
-  const { error } = await db().from("raw_records").upsert(
-    { source: r.source, external_id: r.externalId, content_hash: hash, company_id: r.companyId, payload: r.payload, fetched_at: r.fetchedAt, quarantined: !!quarantineReason, quarantine_reason: quarantineReason ?? null },
-    { onConflict: "source,external_id,content_hash,fetched_at", ignoreDuplicates: true },
-  );
+export async function recordSuccess(source: string, companyId: string) {
+  const { error } = await db().from("connections").upsert({ source, company_id: companyId, last_success_at: new Date().toISOString(), last_error: null });
   if (error) throw error;
-  return hash;
 }
 
-export async function upsertEvents(r: RawRecord, hash: string, events: CanonicalEvent[]) {
-  if (!events.length) return 0;
-  const rows = events.map((e, i) => ({
-    company_id: e.companyId, type: e.type, code: e.code ?? null, source: e.source, external_ref: e.externalRef,
-    dedupe_key: `${r.source}:${r.externalId}:${hash}:${i}`, proof_url: e.proofUrl ?? null, occurred_at: e.occurredAt, state: e.state ?? null,
-    status: e.status ?? "unmatched", attributes: e.attributes,
-  }));
-  const { error } = await db().from("events").upsert(rows, { onConflict: "dedupe_key,occurred_at", ignoreDuplicates: true });
+/** Has this record changed since we last stored it? Compares with the LATEST copy, so A → B → A counts as a change. */
+export async function isNewOrChanged(r: RawRecord) {
+  const { data, error } = await db().from("raw_records").select("content_hash, quarantined").eq("source", r.source).eq("external_id", r.externalId).eq("company_id", r.companyId).order("fetched_at", { ascending: false }).limit(1);
   if (error) throw error;
-  return rows.length;
+  return !data?.length || data[0].quarantined || data[0].content_hash !== contentHash(r.payload);
+}
+/** Store the raw copy. Call it AFTER its events are saved: if a run dies in between, the record is simply processed again. */
+export async function saveRaw(r: RawRecord, quarantineReason?: string) {
+  const { error } = await db().from("raw_records").insert(
+    { source: r.source, external_id: r.externalId, content_hash: contentHash(r.payload), company_id: r.companyId, payload: r.payload, fetched_at: r.fetchedAt, quarantined: !!quarantineReason, quarantine_reason: quarantineReason ?? null });
+  if (error) throw error;
+}
+/** One record: events first, then the raw copy. Returns how many events it produced (0 = unchanged). */
+export async function ingest(r: RawRecord, events: CanonicalEvent[]) {
+  if (!(await isNewOrChanged(r))) return 0;
+  const n = await upsertEvents(r, events);
+  await saveRaw(r);
+  return n;
+}
+
+/** What a person decided; a later sync of the same record must never overwrite these. */
+const DECIDED = ["fault", "lateCause", "dispute", "reviewerConfirmed", "mvrVerified"] as const;
+
+/**
+ * One source record → its events. The key is stable per record (not per content), so when the source corrects a record
+ * the SAME event is updated instead of a second one being added (which would charge the driver twice).
+ * Events the record no longer produces are voided; people's decisions are kept.
+ */
+export async function upsertEvents(r: RawRecord, events: CanonicalEvent[]) {
+  const sb = db(), prefix = `${r.source}:${r.companyId}:${r.externalId}`;
+  // A full CDL number is never kept on an event: only its hash, which is what matching needs.
+  events = events.map((e) => { const h = e.attributes.matchHints; return h?.cdl && h.cdlState ? { ...e, attributes: { ...e.attributes, matchHints: { ...h, cdl: cdlHash(h.cdl, h.cdlState), cdlState: h.cdlState.toUpperCase() } } } : e; });
+  const seen = new Map<string, number>();
+  const wanted = events.map((e) => {
+    const base = `${prefix}:${e.type}:${e.code ?? ""}`, n = seen.get(base) ?? 0;
+    seen.set(base, n + 1);
+    return { key: `${base}:${n}`, e };
+  });
+  const { data: old, error } = await sb.from("events").select("id, dedupe_key, attributes").eq("record_key", prefix).limit(200);
+  if (error) throw error;
+  const byKey = new Map((old ?? []).map((o) => [o.dedupe_key as string, o]));
+  const fresh: Record<string, unknown>[] = [];
+  for (const { key, e } of wanted) {
+    const row = { company_id: e.companyId, type: e.type, code: e.code ?? null, source: e.source, external_ref: e.externalRef, dedupe_key: key, record_key: prefix, proof_url: e.proofUrl ?? null, occurred_at: e.occurredAt, state: e.state ?? null };
+    const prev = byKey.get(key);
+    byKey.delete(key);
+    if (!prev) { fresh.push({ ...row, status: e.status ?? "unmatched", attributes: e.attributes }); continue; }
+    const kept = Object.fromEntries(DECIDED.filter((k) => prev.attributes?.[k] != null && (k !== "fault" || prev.attributes[k] !== "pending")).map((k) => [k, prev.attributes[k]]));
+    const { error: e2 } = await sb.from("events").update({ ...row, attributes: { ...e.attributes, ...kept } }).eq("id", prev.id);
+    if (e2) throw e2;
+  }
+  for (const gone of byKey.values()) {
+    const { error: e3 } = await sb.from("events").update({ status: "voided" }).eq("id", gone.id);
+    if (e3) throw e3;
+  }
+  if (fresh.length) { const { error: e4 } = await sb.from("events").insert(fresh); if (e4) throw e4; }
+  return wanted.length;
 }
 
 export async function logRun(run: { source: string; companyId: string; rawCount: number; eventCount: number; quarantined: number; error?: string }) {
@@ -56,10 +107,11 @@ export async function logRun(run: { source: string; companyId: string; rawCount:
 /** Applies one change to an event row (attributes merged, columns patched). */
 async function patchEvent(eventId: string, companyId: string, change: { attributes?: Record<string, unknown>; columns?: Record<string, unknown> }) {
   const sb = db();
-  const { data: ev, error } = await sb.from("events").select("id, occurred_at, attributes").eq("id", eventId).eq("company_id", companyId).single();
+  const { data: ev, error } = await sb.from("events").select("id, attributes").eq("id", eventId).eq("company_id", companyId).single();
   if (error || !ev) throw new Error("Event not found");
-  const { error: e2 } = await sb.from("events").update({ ...change.columns, attributes: { ...ev.attributes, ...change.attributes } }).eq("id", eventId).eq("occurred_at", ev.occurred_at);
+  const { data: saved, error: e2 } = await sb.from("events").update({ ...change.columns, attributes: { ...ev.attributes, ...change.attributes } }).eq("id", eventId).select("id");
   if (e2) throw e2;
+  if (!saved?.length) throw new Error("The decision was not saved. Try again."); // an update that matches nothing is not an error by itself
 }
 export async function recordAccidentFault(input: { eventId: string; companyId: string; userId: string; fault: string }) {
   const { error } = await db().from("fault_decisions").insert({ company_id: input.companyId, event_id: input.eventId, fault: input.fault, decided_by: input.userId });
@@ -90,8 +142,32 @@ export async function insertRuleVersion(version: number, ruleset: unknown, userI
   const { error } = await db().from("rule_versions").insert({ version, ruleset, created_by: userId });
   if (error) throw error;
 }
-export async function markAlertDone(alertId: string, userId: string) {
-  await db().from("alerts").update({ done_by: userId, done_at: new Date().toISOString() }).eq("id", alertId);
+/** Done is shared by the whole team, so it lives in the database (the alert row may not exist yet: the job runs on a schedule). */
+export async function markAlertDone(a: { id: string; companyId: string; kind: string; urgency: string; title: string }, userId: string) {
+  const { error } = await db().from("alerts").upsert({ id: a.id, company_id: a.companyId, kind: a.kind, urgency: a.urgency, title: a.title, payload: a, done_by: userId, done_at: new Date().toISOString() });
+  if (error) throw error;
+}
+/** Confirm or reject something only a person can judge: an MVR hit or a camera event. */
+export async function recordConfirmation(input: { eventId: string; companyId: string; field: "mvrVerified" | "reviewerConfirmed"; confirmed: boolean }) {
+  await patchEvent(input.eventId, input.companyId, input.confirmed ? { attributes: { [input.field]: true } } : { columns: { status: "voided" } });
+}
+export const cdlHash = (cdl: string, state: string) => createHash("sha256").update(`${cdl.replace(/[^a-z0-9]/gi, "").toUpperCase()}|${state.toUpperCase()}`).digest("hex");
+
+export interface NewDriver { companyId: string; name: string; truck: string; truckSince: string; cdl: string; cdlState: string; hireDate: string; cdlExpires?: string; medExpires?: string }
+/** Adds one driver, the truck if it's new, and "drives this truck since". Refuses a CDL that already exists (in any company). */
+export async function createDriver(d: NewDriver): Promise<string> {
+  const sb = db(), hash = cdlHash(d.cdl, d.cdlState);
+  const { data: dup, error: e0 } = await sb.from("drivers").select("id").eq("cdl_hash", hash).limit(1);
+  if (e0) throw new Error(e0.message);
+  if (dup?.length) throw new Error("A driver with this CDL already exists");
+  const { data: unit, error: e1 } = await sb.from("units").upsert({ company_id: d.companyId, number: d.truck }, { onConflict: "company_id,number" }).select("id").single();
+  if (e1) throw new Error(e1.message);
+  const { data: driver, error: e2 } = await sb.from("drivers").insert({ company_id: d.companyId, full_name: d.name, cdl_hash: hash, cdl_last4: d.cdl.slice(-4), cdl_state: d.cdlState,
+    hire_date: d.hireDate, cdl_expires: d.cdlExpires ?? null, med_expires: d.medExpires ?? null, current_unit_id: unit.id }).select("id").single();
+  if (e2) throw new Error(e2.message);
+  const { error: e3 } = await sb.from("driver_unit_assignments").insert({ company_id: d.companyId, driver_id: driver.id, unit_id: unit.id, starts_at: d.truckSince });
+  if (e3) throw new Error(e3.message);
+  return driver.id;
 }
 export async function eventCompany(eventId: string): Promise<string | null> {
   const { data } = await db().from("events").select("company_id").eq("id", eventId).limit(1).maybeSingle();
@@ -156,7 +232,7 @@ export async function latestLibrary() {
   const sb = db();
   const { data: v } = await sb.from("code_library").select("version").order("version", { ascending: false }).limit(1).maybeSingle();
   const { data: cv } = await sb.from("crash_type_list").select("version").order("version", { ascending: false }).limit(1).maybeSingle();
-  const codes = v ? (await sb.from("code_library").select("*").eq("version", v.version).limit(5000)).data ?? [] : [];
+  const codes = v ? await fetchAll((a, b) => sb.from("code_library").select("*").eq("version", v.version).order("code").range(a, b)) : [];
   const crash = cv ? (await sb.from("crash_type_list").select("*").eq("version", cv.version).order("idx")).data ?? [] : [];
   return { version: Math.max(v?.version ?? 1, cv?.version ?? 1), codes, crash };
 }

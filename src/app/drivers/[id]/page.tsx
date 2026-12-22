@@ -52,7 +52,7 @@ export default async function Profile({ params, searchParams }: { params: Promis
             <div className="min-w-0 flex-1">
               <h1 className="text-2xl font-bold">{d.name}</h1>
               <div className="mt-1 flex flex-wrap gap-x-4 gap-y-1 text-sm text-slate-500">
-                <span>{d.companyId}</span><Link href={`/trucks/${unit}`} className="text-sky-700"><IT name="truck">{unit.slice(1)}</IT></Link><span>CDL {d.cdlState} ···{d.cdl.slice(-4)}</span><span>Hired {d.hireDate}</span>
+                <span>{d.companyId}</span><Link href={`/trucks/${unit}`} className="text-sky-700"><IT name="truck">{model.unitNo(unit)}</IT></Link><span>CDL {d.cdlState} ···{d.cdl.slice(-4)}</span><span>Hired {d.hireDate}</span>
               </div>
               <div className="mt-2 flex flex-wrap items-center gap-2">
                 {d.isNew ? <span className="pill bg-sky-50 text-sky-700">New driver</span> : <Pill band={d.band}>{d.tier === "low" ? "Low risk" : d.tier === "medium" ? "Medium risk" : "High risk"}</Pill>}
@@ -80,7 +80,7 @@ export default async function Profile({ params, searchParams }: { params: Promis
         <Tile icon="violation" label="Violations" value={d.counts.violations} sub={`${d.counts.disputed} disputed`} />
         <Tile icon="accident" label="Accidents" value={d.counts.accidents} sub={`${d.counts.preventable} prev.`} />
         <Tile icon="claim" label="Claims" value={d.counts.claims} />
-        <Tile icon="late" label="Late loads" value={d.counts.late} sub={`${d.counts.lateDriver} his fault`} />
+        <Tile icon="late" label="Late loads" value={d.counts.late} sub={`${d.counts.lateDriver} driver's fault`} />
         <Tile icon="home" label="Home time" value={`${d.homeDays}d`} href={tabHref("home")} />
         <Tile icon="mvr" label="MVR hits" value={d.counts.mvr} />
         <Tile icon="samsara" label="Samsara events" value={d.counts.samsara} />

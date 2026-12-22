@@ -1,5 +1,6 @@
 import type { Band, Category, FleetEvent, IsoDateTime, LedgerLine, Tier, Validation } from "./types";
 import { CATEGORIES } from "./types";
+import { normalizeCode } from "./codes";
 import type { RuleSet, RuleId } from "./rules";
 
 const DAY = 86_400_000;
@@ -17,13 +18,15 @@ export function csaTimeWeight(occurredAt: IsoDateTime, asOf: IsoDateTime): numbe
 
 export function isTruckFault(event: FleetEvent, rules: RuleSet): boolean {
   const e = event, rs = rules;
-  return e.type === "violation" && !!e.code && rs.truckFaultCodes.includes(e.code);
+  if (e.type !== "violation" || !e.code) return false;
+  // FMCSA adds suffixes to the same rule (393.9TS, 393.75A3, 393.9(a)). A listed code covers them; 393.95 is NOT 393.9.
+  const code = normalizeCode(e.code);
+  return rs.truckFaultCodes.some((c) => { const n = normalizeCode(c); return code.startsWith(n) && (/[a-z]$/.test(n) || !/^\d/.test(code.slice(n.length))); });
 }
 
 export interface ScoringContext {
   asOf: IsoDateTime;
-  /** behaviour rates per 1,000 mi: driver and fleet. Rule 6. */
-  driverMiles?: number;
+  /** Company-average harsh events per 1,000 miles over the same window as the rule (rule 6). */
   fleetHarshPer1k?: number;
 }
 
@@ -136,6 +139,7 @@ export interface DriverScore {
 export interface DriverInput {
   hireDate: string;
   loadCount: number;
+  /** Miles in the last 12 months. */
   miles: number;
 }
 
@@ -153,7 +157,7 @@ export function scoreDriver(driver: DriverInput, events: FleetEvent[], rules: Ru
     (e) => e.status === "verified" && e.type === "safety_event" && (e.attributes.behavior === "harsh_brake" || e.attributes.behavior === "following") &&
       monthsBetween({ from: e.occurredAt, to: ctx.asOf }) < rules.rules.harsh_braking.expiresMonths && monthsBetween({ from: e.occurredAt, to: ctx.asOf }) >= 0,
   ).length;
-  const harsh = harshRatePenalty({ harshEvents: harshCount, miles: d.miles, fleetRatePer1000Miles: ctx.fleetHarshPer1k ?? 0 }, rs);
+  const harsh = harshRatePenalty({ harshEvents: harshCount, miles: d.miles * (Math.min(12, rs.rules.harsh_braking.expiresMonths) / 12), fleetRatePer1000Miles: ctx.fleetHarshPer1k ?? 0 }, rs);
   if (harsh) ledger.push({ eventId: "rate:harsh", ruleId: "harsh_braking", ruleVersion: rs.version, category: "behaviour", points: harsh, counted: true, reason: "Rate over fleet", date: ctx.asOf, proof: "samsara:rate", target: "driver" });
 
   const categories = Object.fromEntries(CATEGORIES.map((c) => [c, 100])) as Record<Category, number>;

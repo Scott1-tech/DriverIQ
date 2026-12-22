@@ -51,6 +51,7 @@ export const samsaraCompany = () => (process.env.SAMSARA_COMPANY ?? "PTG") as Co
 
 export const samsara: Connector = {
   source: "samsara",
+  companies: () => [samsaraCompany()],
   isConfigured: () => !!process.env.SAMSARA_API_TOKEN,
   async *pull(ctx: SyncContext): AsyncIterable<RawRecord> {
     if (ctx.companyId !== samsaraCompany()) return; // one Samsara org → one company (add more tokens per company later)
