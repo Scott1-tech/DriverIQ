@@ -13,6 +13,8 @@ const securityHeaders = [
 const config: NextConfig = {
   reactStrictMode: true,
   poweredByHeader: false,
+  // Documents and driver lists go up to 4 MB; the default is 1 MB. Vercel itself stops at 4.5 MB.
+  experimental: { serverActions: { bodySizeLimit: "4.4mb" } },
   async headers() {
     return [{ source: "/:path*", headers: securityHeaders }];
   },

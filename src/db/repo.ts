@@ -1,5 +1,6 @@
 import "server-only";
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
+import { planAssignments, planRoster, type DriverRecord, type OpenAssignment, type RosterRow } from "@/domain/roster";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import type { CanonicalEvent, RawRecord } from "@/domain/pipeline-types";
 import { SB_SERVICE, SB_URL } from "@/lib/env";
@@ -256,4 +257,37 @@ export async function syncHealth() {
 export async function failedFiveTimes(source: string, companyId: string) {
   const { data } = await db().from("sync_runs").select("error").eq("source", source).eq("company_id", companyId).order("started_at", { ascending: false }).limit(5);
   return (data?.length ?? 0) >= 5 && data!.every((r) => r.error);
+}
+
+const ROSTER_FIELDS = "id, company_id, full_name, cdl_hash, cdl_last4, cdl_state, hire_date, cdl_expires, med_expires, phone, current_unit_id, loads_12m, miles_12m";
+/** Compares an uploaded list with the database. `save: true` also writes it. Problems are skipped, never half-saved. */
+export async function applyRoster(rows: RosterRow[], { save }: { save: boolean }) {
+  const sb = db();
+  const existing = await fetchAll<DriverRecord>((a, b) => sb.from("drivers").select(ROSTER_FIELDS).order("id").range(a, b) as never);
+  const units = await fetchAll((a, b) => sb.from("units").select("id, company_id, number").order("id").range(a, b));
+  const key = (c: string, n: string) => `${c}|${n}`;
+  const unitIds = new Map<string, string>(units.map((u) => [key(u.company_id, u.number), u.id]));
+  const plan = () => planRoster(rows, existing, { hash: cdlHash, newId: randomUUID, unitId: (c, n) => unitIds.get(key(c, n)) });
+  let p = plan();
+  if (!save) return p;
+  // Trucks first (drivers point at them), then drivers, then who-drives-what.
+  const missing = [...new Map(p.planned.filter((x) => x.row.truck && !unitIds.has(key(x.row.companyId, x.row.truck))).map((x) => [key(x.row.companyId, x.row.truck!), { company_id: x.row.companyId as string, number: x.row.truck! }])).values()];
+  for (let i = 0; i < missing.length; i += 500) {
+    const { data, error } = await sb.from("units").upsert(missing.slice(i, i + 500), { onConflict: "company_id,number" }).select("id, company_id, number");
+    if (error) throw new Error(`Trucks: ${error.message}`);
+    for (const u of data) unitIds.set(key(u.company_id, u.number), u.id);
+  }
+  const before = new Map(p.planned.map((x) => [x.row.line, x.status]));
+  p = plan();
+  p.planned.forEach((x) => { x.status = before.get(x.row.line) ?? x.status; });
+  const write = p.planned.filter((x) => x.status !== "same").map((x) => x.record);
+  for (let i = 0; i < write.length; i += 500) { const { error } = await sb.from("drivers").upsert(write.slice(i, i + 500), { onConflict: "id" }); if (error) throw new Error(`Drivers: ${error.message}`); }
+  const open = await fetchAll<OpenAssignment>((a, b) => sb.from("driver_unit_assignments").select("id, driver_id, unit_id, starts_at").is("ends_at", null).order("id").range(a, b));
+  const { add, end } = planAssignments(p.planned, open);
+  for (let i = 0; i < end.length; i += 20) {
+    const res = await Promise.all(end.slice(i, i + 20).map((x) => sb.from("driver_unit_assignments").update({ ends_at: x.ends_at }).eq("id", x.id)));
+    const bad = res.find((r) => r.error); if (bad?.error) throw new Error(`Trucks per driver: ${bad.error.message}`);
+  }
+  for (let i = 0; i < add.length; i += 500) { const { error } = await sb.from("driver_unit_assignments").insert(add.slice(i, i + 500)); if (error) throw new Error(`Trucks per driver: ${error.message}`); }
+  return p;
 }

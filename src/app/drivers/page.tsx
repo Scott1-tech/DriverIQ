@@ -52,6 +52,7 @@ export default async function Drivers({ searchParams }: { searchParams: Promise<
   return (
     <div className="fade mx-auto max-w-7xl space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3"><h1 className="text-2xl font-bold">Drivers</h1><CompanySwitch current={co} base="/drivers" allowed={allowed} /></div>
+      {!model.drivers.length && <div className="card space-y-3 p-8 text-center"><div className="font-semibold">No drivers yet</div><div className="text-sm text-slate-600">Upload your driver list from Excel, or add one driver at a time.</div><div className="flex flex-wrap justify-center gap-2"><Link href="/add-driver/upload" className="btn">Upload driver list</Link><Link href="/add-driver" className="btn btn-ghost">Add one driver</Link></div></div>}
       <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
         {([[undefined, "All", "#0f1e3d"], ["act", "Act · under 70", "var(--act)"], ["watch", "Watch · 70–84", "var(--watch)"], ["good", "Good · 85+", "var(--good)"]] as const).map(([b, l, c]) => (
           <Link key={l} href={q({ band: b })} className={`card p-4 ${band === b ? "ring-2 ring-[var(--navy)]" : ""}`}><div className="num text-3xl font-extrabold" style={{ color: c }}>{nBand(b)}</div><div className="text-sm text-slate-500">{l}</div></Link>

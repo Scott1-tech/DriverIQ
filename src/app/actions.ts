@@ -196,6 +196,40 @@ export async function addDriver(_prev: AddDriverResult, formData: FormData): Pro
   } catch (e) { return { error: (e as Error).message }; }
 }
 
+export interface RosterResult {
+  error?: string; saved?: boolean; counts?: { new: number; update: number; same: number }; problems?: { line: number; name: string; message: string }[]; used?: string[]; ignored?: string[];
+  preview?: { line: number; name: string; company: string; truck?: string; cdl?: string; hired: string; status: "new" | "update" | "same"; note?: string }[];
+}
+/** Driver list upload. step=check only compares; step=save reads the same file again and writes it. */
+export async function uploadRoster(_prev: RosterResult, formData: FormData): Promise<RosterResult> {
+  const { user, live } = await currentUser();
+  const allowed = COMPANIES.filter((c) => can.logCoaching(user, c));
+  const file = formData.get("file"), save = formData.get("step") === "save";
+  const company = CompanySchema.safeParse(formData.get("company")).data;
+  if (!allowed.length) return { error: "You can't add drivers" };
+  if (!(file instanceof File) || !file.size) return { error: "Choose a file" };
+  if (file.size > 4 * 1024 * 1024) return { error: "The file is over 4 MB" };
+  if (save && !live) return { error: "This is sample data, so nothing is saved. Sign in to your own database to add drivers." };
+  try {
+    const { parseRoster } = await import("@/domain/roster");
+    let table: unknown[][];
+    if (/\.xlsx$/i.test(file.name)) {
+      const { readSheet } = await import("read-excel-file/node");
+      try { table = await readSheet(Buffer.from(await file.arrayBuffer())); } catch { return { error: "This Excel file can't be opened. Save it again as .xlsx or CSV." }; }
+    } else if (/\.csv$/i.test(file.name)) table = (await import("@/domain/csv")).parseCsv(await file.text());
+    else return { error: "Use an Excel .xlsx or a CSV file" };
+    const list = parseRoster(table, { defaultCompany: company, allowed, today: new Date().toISOString().slice(0, 10) });
+    const { planned, problems } = live ? await repo.applyRoster(list.rows, { save }) : { planned: list.rows.map((row) => ({ row, status: "new" as const, note: undefined })), problems: [] };
+    const n = (s: string) => planned.filter((p) => p.status === s).length;
+    if (save) {
+      for (const c of allowed) { const k = planned.filter((p) => p.row.companyId === c && p.status !== "same").length; if (k) await repo.auditRow(user.id, c, `Driver list uploaded · ${k} added or updated`); }
+      refresh();
+    }
+    return { saved: save, counts: { new: n("new"), update: n("update"), same: n("same") }, problems: [...list.problems, ...problems].sort((a, b) => a.line - b.line), used: list.used, ignored: list.ignored,
+      preview: planned.slice(0, 50).map(({ row, status, note }) => ({ line: row.line, name: row.name, company: row.companyId, truck: row.truck, cdl: row.cdl && `${row.cdlState} ···${row.cdl.slice(-4)}`, hired: row.hireDate, status, note })) };
+  } catch (e) { return { error: (e as Error).message }; }
+}
+
 // ── coaching, documents, termination ─────────────────────────────────────────
 export async function addCoachingNote(input: { driverId: string }, formData: FormData) {
   const driverId = DriverId.parse(input.driverId);
