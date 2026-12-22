@@ -191,7 +191,7 @@ function buildAlerts(AS_OF: string, views: DriverView[], verified: FleetEvent[],
     } else if (f.kind === "fleet_trend")
       out.push({ ...base, kind: "state", urgency: "this_week", title: `${f.keys.company} code trend`, source: "Pattern", big: `${f.count}`, unit: `${codeLabel(f.keys.code)} in 30d`, visual: { type: "squares", n: f.count }, action: "Toolbox talk", href: `/findings/${encodeURIComponent(f.fingerprint)}` });
     else if (f.kind === "csa_line")
-      out.push({ ...base, kind: "state", urgency: f.count >= (CSA_THRESHOLDS[f.keys.basic] ?? 65) ? "act_now" : "this_week", title: `CSA · ${f.keys.basic}`, source: "FMCSA", big: `${f.count}%`, unit: `${f.keys.company} percentile`, visual: { type: "bars", values: [f.count, CSA_THRESHOLDS[f.keys.basic]] }, action: "Safety plan", href: `/?co=${f.keys.company}` });
+      out.push({ ...base, kind: "state", urgency: f.count >= (CSA_THRESHOLDS[f.keys.basic] ?? 65) ? "act_now" : "this_week", title: `CSA · ${f.keys.basic}`, source: "FMCSA", big: `${f.count}%`, unit: `${f.keys.company} percentile`, visual: { type: "bars", values: [f.count, CSA_THRESHOLDS[f.keys.basic]] }, action: "Safety plan", href: `/companies?c=${f.keys.company}&basic=${encodeURIComponent(f.keys.basic)}#csa` });
     else if (f.kind === "behavior_spike" && dv.get(f.keys.driver)) {
       const d = dv.get(f.keys.driver)!;
       out.push({ ...base, kind: "driver", urgency: "this_week", title: "Behaviour spike", source: "Samsara", big: `${f.count}`, unit: `${f.keys.behavior} · ${d.name}`, visual: { type: "squares", n: f.count }, action: "Coach with video", href: `/drivers/${d.id}` });
