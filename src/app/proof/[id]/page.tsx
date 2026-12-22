@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { can } from "@/domain/access";
 import { loadPageContext } from "@/data/session";
 import { evaluateEvent } from "@/domain/scoring";
 import { Card } from "@/components/ui";
@@ -7,7 +8,7 @@ import { openDispute } from "../../actions";
 
 export default async function Proof({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const { model, state } = await loadPageContext();
+  const { model, user } = await loadPageContext();
   const AS_OF = model.asOf;
   const e = model.events.find((x) => x.id === id);
   if (!e) notFound();
@@ -23,7 +24,7 @@ export default async function Proof({ params }: { params: Promise<{ id: string }
         </dl>
         <pre className="mt-4 overflow-x-auto rounded-xl bg-slate-50 p-3 text-xs">{JSON.stringify({ ...e.attributes, matchHints: undefined }, null, 2)}</pre>
       </Card>
-      {e.type === "violation" && !e.attributes.dispute && state.role !== "viewer" && state.role !== "dispatcher" && (
+      {e.type === "violation" && !e.attributes.dispute && can.decideFault(user, e.companyId) && (
         <Card title="Open DataQs dispute">
           <form action={openDispute.bind(null, { eventId: e.id })} className="flex flex-wrap gap-2">
             <input name="case" required minLength={3} placeholder="DataQs case #" className="input max-w-xs" />

@@ -6,6 +6,7 @@ import { SB_ANON, SB_URL } from "./lib/env";
 export async function proxy(req: NextRequest) {
   const url = SB_URL(), key = SB_ANON();
   if (!url || !key) return NextResponse.next();
+  req.headers.set("x-diq-path", req.nextUrl.pathname); // lets the layout show /setup and /join to an account without access
   let res = NextResponse.next({ request: req });
   const sb = createServerClient(url, key, {
     cookies: {
@@ -14,7 +15,7 @@ export async function proxy(req: NextRequest) {
     },
   });
   const { data } = await sb.auth.getUser();
-  if (!data.user && !req.nextUrl.pathname.startsWith("/login") && !req.nextUrl.pathname.startsWith("/auth") && !req.nextUrl.pathname.startsWith("/setup") && !req.nextUrl.pathname.startsWith("/status")) {
+  if (!data.user && !req.nextUrl.pathname.startsWith("/login") && !req.nextUrl.pathname.startsWith("/auth") && !req.nextUrl.pathname.startsWith("/setup") && !req.nextUrl.pathname.startsWith("/status") && !req.nextUrl.pathname.startsWith("/join")) {
     const to = NextResponse.redirect(new URL("/login", req.url));
     res.cookies.getAll().forEach((c) => to.cookies.set(c)); // keep cookies the session refresh just changed (e.g. cleared)
     return to;

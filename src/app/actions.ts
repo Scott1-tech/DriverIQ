@@ -7,7 +7,7 @@
 import { cookies } from "next/headers";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
-import { can } from "@/domain/access";
+import { can, hasRole } from "@/domain/access";
 import { newRuleVersion, validateWeights, type RuleSet } from "@/domain/rules";
 import { assertValidTermination } from "@/domain/scoring";
 import { CATEGORIES, COMPANIES, type CompanyId } from "@/domain/types";
@@ -278,11 +278,12 @@ export async function uploadDocument(input: { driverId: string }, formData: Form
 /** Fairness rule 8: a person, a written reason and a second sign-off, all logged. */
 export async function requestTermination(input: { driverId: string }, formData: FormData) {
   const driverId = DriverId.parse(input.driverId);
-  const { user, state, live } = await currentUser();
-  if (state.role !== "admin") throw new Error("Admin only");
+  const { user, live } = await currentUser();
+  const companyId = await companyOfDriver(driverId, live);
+  if (!hasRole(user, companyId, ["admin"])) throw new Error("Admin only");
   const reason = String(formData.get("reason") ?? "").trim(), signedOffBy = String(formData.get("signoff") ?? "").trim();
   assertValidTermination({ actorUserId: user.name, reason, signedOffBy });
-  if (live) await repo.auditRow(user.id, await companyOfDriver(driverId, live), `Termination request · ${driverId} · sign-off ${signedOffBy} · ${reason}`);
+  if (live) await repo.auditRow(user.id, companyId, `Termination request · ${driverId} · sign-off ${signedOffBy} · ${reason}`);
   const s = await getState();
   audit(s, `Termination request · ${driverId} · by ${user.name} · sign-off ${signedOffBy} · ${reason.slice(0, 120)}`);
   await save(s);

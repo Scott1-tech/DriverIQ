@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { can } from "@/domain/access";
 import { loadPageContext } from "@/data/session";
 import { userClient } from "@/lib/supabase";
 import { currentLibrary } from "@/data/library";
@@ -12,7 +13,7 @@ const EVIDENCE = [["dashcam", "Dash cam"], ["police", "Police report"], ["other_
 
 export default async function AccidentReview({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const { model, state, live } = await loadPageContext();
+  const { model, state, live, user } = await loadPageContext();
   const e = model.events.find((x) => x.id === id && x.type === "accident");
   if (!e) notFound();
   const d = model.drivers.find((x) => x.id === e.driverId);
@@ -23,7 +24,7 @@ export default async function AccidentReview({ params }: { params: Promise<{ id:
     if (data) last = { reason: data.reason, crashType: data.crash_type ?? undefined, at: data.decided_at };
   }
   const impact = model.rs.rules.preventable_accident.points + (e.attributes.injury || e.attributes.towaway ? model.rs.rules.accident_injury_towaway.points : 0);
-  const canDecide = state.role === "admin" || state.role === "safety_manager";
+  const canDecide = can.decideFault(user, e.companyId);
   return (
     <div className="fade mx-auto max-w-5xl space-y-5">
       <Link href="/review?tab=fault" className="text-sm text-slate-500">← Review queue</Link>

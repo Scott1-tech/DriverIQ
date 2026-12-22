@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { can, hasRole } from "@/domain/access";
 import { loadPageContext } from "@/data/session";
 import { addCoachingNote, uploadDocument } from "../../actions";
 import { liveDocuments } from "@/data/documents";
@@ -20,7 +21,7 @@ const dotKind = (e: FleetEvent, counted: boolean) => (!counted && e.type !== "in
 export default async function Profile({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ tab?: string; range?: string }> }) {
   const { id } = await params;
   const { tab = "score", range = "all" } = await searchParams;
-  const { model, state, live } = await loadPageContext();
+  const { model, state, live, user } = await loadPageContext();
   const AS_OF = model.asOf;
   const d = model.drivers.find((x) => x.id === id);
   if (!d) notFound();
@@ -183,7 +184,7 @@ export default async function Profile({ params, searchParams }: { params: Promis
               <ul className="mt-3 divide-y divide-slate-100 text-sm">{mine.filter((e) => e.type === "mvr_item").map((e) => <li key={e.id} className="flex items-center gap-2 py-2"><span className="num text-slate-500">{e.occurredAt.slice(0, 10)}</span><span className="flex-1">{e.attributes.title}</span><span className={`pill ${e.attributes.mvrSeverity === "major" ? "bg-red-50 text-[var(--act)]" : "bg-amber-50 text-[var(--watch-text)]"}`}>{e.attributes.mvrSeverity}</span>{!e.attributes.mvrVerified && <span className="pill bg-slate-100 text-slate-500">not verified</span>}</li>)}
                 {!mine.some((e) => e.type === "mvr_item") && <li className="py-2 text-slate-500">No MVR hits</li>}</ul>
             </Card>
-            {state.role === "admin" && (
+            {hasRole(user, d.companyId, ["admin"]) && (
               <Card title="Termination request" right={<span className="text-xs text-slate-500">a score never terminates anyone</span>}>
                 <form action={requestTermination.bind(null, { driverId: d.id })} className="space-y-2">
                   <textarea name="reason" required minLength={10} placeholder="Written reason (required)" className="input h-20" />
@@ -198,7 +199,7 @@ export default async function Profile({ params, searchParams }: { params: Promis
 
       {tab === "notes" && (
         <Card title="Notes & coaching">
-          {state.role !== "viewer" && state.role !== "dispatcher" && (
+          {can.logCoaching(user, d.companyId) && (
             <form action={addCoachingNote.bind(null, { driverId: d.id })} className="mb-4 flex flex-wrap items-center gap-2">
               <input name="topic" required placeholder="Topic" className="input max-w-xs" />
               <label className="flex items-center gap-1 text-sm"><input type="checkbox" name="signed" /> Signed form</label>
@@ -242,7 +243,7 @@ export default async function Profile({ params, searchParams }: { params: Promis
                 {doc.expires_on && <span className="num text-sm text-slate-500">{doc.expires_on}</span>}{doc.url && <a href={doc.url} className="text-xs font-semibold text-sky-700">Open</a>}</li>
             ))}
           </ul>
-          {state.role === "admin" || state.role === "safety_manager" ? (live ? (
+          {can.logCoaching(user, d.companyId) ? (live ? (
             <form action={uploadDocument.bind(null, { driverId: d.id })} className="mt-4 grid gap-2 rounded-xl bg-slate-50 p-3 sm:grid-cols-3">
               <select name="kind" className="input">{[["cdl", "CDL"], ["medical_card", "Medical card"], ["mvr", "MVR"], ["inspection_report", "Inspection report"], ["coaching_form", "Signed coaching form"], ["other", "Other"]].map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select>
               <label className="text-xs text-slate-500">Expires<input name="expires" type="date" className="input" /></label>

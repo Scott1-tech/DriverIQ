@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { isOverdue } from "@/domain/notify";
+import { can } from "@/domain/access";
 import { loadPageContext } from "@/data/session";
 import { markAlertDone } from "../actions";
 import { Chip, Squares, BAND_COLOR, bandFor } from "@/components/ui";
@@ -12,7 +13,7 @@ const GROUP_AT = 3; // THIS WEEK alerts with the same title fold into one card f
 
 export default async function Alerts({ searchParams }: { searchParams: Promise<{ k?: string; g?: string }> }) {
   const { k, g } = await searchParams;
-  const { model, state } = await loadPageContext();
+  const { model, user } = await loadPageContext();
   const all = model.alerts;
   const act = all.filter((a) => a.urgency === "act_now").length;
   const shown = all.filter((a) => (!k || a.kind === k) && (!g || a.title === g));
@@ -58,7 +59,7 @@ export default async function Alerts({ searchParams }: { searchParams: Promise<{
             </div>
             <div className="mt-auto grid grid-cols-[1fr_auto] gap-2">
               <Link href={a.href} className="btn min-w-0">{a.action}</Link>
-              {state.role !== "viewer" && <form action={markAlertDone.bind(null, { alertId: a.id })}><button className="btn btn-ghost h-full" aria-label="Mark done"><I name="done" size={16} /> Done</button></form>}
+              {can.assignCause(user, a.companyId) && <form action={markAlertDone.bind(null, { alertId: a.id })}><button className="btn btn-ghost h-full" aria-label="Mark done"><I name="done" size={16} /> Done</button></form>}
             </div>
           </article>
         ))}

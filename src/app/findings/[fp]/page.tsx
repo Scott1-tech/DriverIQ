@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { can } from "@/domain/access";
 import { loadPageContext } from "@/data/session";
 import { codeLabel } from "@/data/library";
 import { Card } from "@/components/ui";
@@ -11,14 +12,14 @@ const ACTION: Record<string, [string, string]> = { state_hot_spot: ["warn_driver
 
 export default async function FindingPage({ params }: { params: Promise<{ fp: string }> }) {
   const fp = decodeURIComponent((await params).fp);
-  const { model, state } = await loadPageContext();
+  const { model, state, user } = await loadPageContext();
   const f = model.allFindings.find((x) => x.fingerprint === fp);
   if (!f) notFound();
   const evs = model.events.filter((e) => f.eventIds.includes(e.id));
   const company = (evs[0]?.companyId ?? f.keys.company ?? model.drivers.find((d) => d.id === f.keys.driver)?.companyId ?? "PTG") as CompanyId;
   const [kind, label] = ACTION[f.kind] ?? ["task", "Create task"];
   const title = `${label} · ${Object.values(f.keys).map(model.keyLabel).join(" · ")}`;
-  const canAct = state.role === "admin" || state.role === "safety_manager";
+  const canAct = can.decideFault(user, company);
   const btn = (st: string, l: string, notUseful = false) => <form key={l} action={setFindingState.bind(null, { fingerprint: fp, companyId: company, state: st as "open", notUseful })}><button className="btn btn-ghost px-3 py-1.5">{l}</button></form>;
   return (
     <div className="fade mx-auto max-w-5xl space-y-5">

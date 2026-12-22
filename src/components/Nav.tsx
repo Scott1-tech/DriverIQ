@@ -4,7 +4,7 @@ import { usePathname } from "next/navigation";
 import { useState } from "react";
 import { I, type IconName } from "./icons";
 
-const ITEMS = [
+const ITEMS: { href: string; label: string; icon: IconName; badge?: boolean; adminOnly?: boolean }[] = [
   { href: "/", label: "Overview", icon: "overview" },
   { href: "/alerts", label: "Alerts", icon: "alerts", badge: true },
   { href: "/patterns", label: "Patterns", icon: "patterns" },
@@ -15,15 +15,16 @@ const ITEMS = [
   { href: "/review", label: "Review queue", icon: "review" },
   { href: "/add-driver", label: "Add driver", icon: "add" },
   { href: "/connections", label: "Connections", icon: "connections" },
+  { href: "/team", label: "Team", icon: "team", adminOnly: true },
   { href: "/settings", label: "Settings", icon: "settings" },
-] satisfies { href: string; label: string; icon: IconName; badge?: boolean }[];
+];
 
-export function Nav({ alertCount, reviewCount, roleLabel }: { alertCount: number; reviewCount: number; roleLabel: string }) {
+export function Nav({ alertCount, reviewCount, roleLabel, admin }: { alertCount: number; reviewCount: number; roleLabel: string; admin: boolean }) {
   const path = usePathname();
   const [open, setOpen] = useState(false);
   const links = (
     <nav className="flex flex-col gap-1">
-      {ITEMS.map((i) => {
+      {ITEMS.filter((i) => admin || !i.adminOnly).map((i) => {
         const on = i.href === "/" ? path === "/" : path.startsWith(i.href);
         const count = i.badge ? alertCount : i.href === "/review" ? reviewCount : 0;
         return (

@@ -1,4 +1,6 @@
+import { COMPANIES } from "@/domain/types";
 import Link from "next/link";
+import { can } from "@/domain/access";
 import { loadPageContext } from "@/data/session";
 import { searchCodes } from "@/domain/codes";
 import { currentLibrary } from "@/data/library";
@@ -12,7 +14,7 @@ const CATS = ["Unsafe Driving", "Hours of Service", "Driver Fitness", "Drugs/Alc
 
 export default async function Codes({ searchParams }: { searchParams: Promise<{ q?: string; cat?: string; code?: string }> }) {
   const { q = "", cat, code } = await searchParams;
-  const { model, state } = await loadPageContext();
+  const { model, state, user } = await loadPageContext();
   const viol = model.verified.filter((e) => e.type === "violation");
   const count = (c: string, days: number, offset = 0) => viol.filter((e) => e.code === c && !within(e, model.asOf, offset) && within(e, model.asOf, days + offset)).length;
   const LIB = currentLibrary();
@@ -24,7 +26,7 @@ export default async function Codes({ searchParams }: { searchParams: Promise<{ 
   const tally = (key: (e: (typeof selEv)[number]) => string | undefined) => Object.entries(selEv.reduce<Record<string, number>>((a, e) => { const k = key(e); if (k) a[k] = (a[k] ?? 0) + 1; return a; }, {})).sort((a, b) => b[1] - a[1]).slice(0, 5);
   const name = (id: string) => model.drivers.find((d) => d.id === id)?.name ?? id;
   const href = (p: Record<string, string | undefined>) => `/codes?${new URLSearchParams(Object.entries({ q, cat, code, ...p }).filter(([, v]) => v) as [string, string][])}`;
-  const canCoach = state.role === "admin" || state.role === "safety_manager";
+  const canCoach = COMPANIES.some((c) => can.logCoaching(user, c));
 
   return (
     <div className="fade mx-auto max-w-7xl space-y-5">
