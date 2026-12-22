@@ -1,8 +1,9 @@
 -- Minimal stand-ins for what Supabase provides (auth, storage, roles, realtime), so migrations and RLS run on plain Postgres in tests/CI.
-do $$ begin
-  if not exists (select 1 from pg_roles where rolname='anon') then create role anon nologin; end if;
-  if not exists (select 1 from pg_roles where rolname='authenticated') then create role authenticated nologin; end if;
-  if not exists (select 1 from pg_roles where rolname='service_role') then create role service_role nologin bypassrls; end if;
+-- Roles belong to the whole server, and test files run at the same time: another one may create a role in between.
+do $$ declare r text; begin
+  foreach r in array array['anon nologin','authenticated nologin','service_role nologin bypassrls'] loop
+    begin execute 'create role ' || r; exception when duplicate_object or unique_violation then null; end;
+  end loop;
 end $$;
 create schema auth; create table auth.users (id uuid primary key default gen_random_uuid(), email text);
 create function auth.uid() returns uuid language sql stable as $f$ select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $f$;
