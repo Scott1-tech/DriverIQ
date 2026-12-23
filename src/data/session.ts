@@ -44,7 +44,7 @@ export async function currentUser(): Promise<{ user: User; state: AppState; live
 }
 
 let libLoadedAt = 0;
-async function refreshLibrary() {
+export async function refreshLibrary() {
   if (Date.now() - libLoadedAt < 5 * 60_000) return;
   libLoadedAt = Date.now();
   try {

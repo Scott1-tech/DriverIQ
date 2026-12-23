@@ -2,7 +2,10 @@ import { NextResponse, type NextRequest } from "next/server";
 import { createServerClient } from "@supabase/ssr";
 import { SB_ANON, SB_URL } from "./lib/env";
 
-/** Refreshes the Supabase session and sends signed-out users to /login. Demo mode (no Supabase) passes through. */
+/** Pages that open without sign-in. Everything else needs an account; add nothing here that shows a driver. */
+const isOpen = (path: string) => ["/public", "/enter"].includes(path) || ["/login", "/auth", "/setup", "/status", "/join"].some((p) => path === p || path.startsWith(`${p}/`));
+
+/** Refreshes the Supabase session and sends signed-out visitors to the view-only page. Demo mode (no Supabase) passes through. */
 export async function proxy(req: NextRequest) {
   const url = SB_URL(), key = SB_ANON();
   if (!url || !key) return NextResponse.next();
@@ -15,8 +18,8 @@ export async function proxy(req: NextRequest) {
     },
   });
   const { data } = await sb.auth.getUser();
-  if (!data.user && !req.nextUrl.pathname.startsWith("/login") && !req.nextUrl.pathname.startsWith("/auth") && !req.nextUrl.pathname.startsWith("/setup") && !req.nextUrl.pathname.startsWith("/status") && !req.nextUrl.pathname.startsWith("/join") && req.nextUrl.pathname !== "/enter") {
-    const to = NextResponse.redirect(new URL("/login", req.url));
+  if (!data.user && !isOpen(req.nextUrl.pathname)) {
+    const to = NextResponse.redirect(new URL("/public", req.url));
     res.cookies.getAll().forEach((c) => to.cookies.set(c)); // keep cookies the session refresh just changed (e.g. cleared)
     return to;
   }

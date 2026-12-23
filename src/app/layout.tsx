@@ -11,7 +11,7 @@ import { ROLE_LABEL } from "@/data/state";
 import { canManageTeam } from "@/domain/team";
 import { signOut } from "./actions";
 
-export const metadata: Metadata = { title: "DriverIQ", description: "Driver safety and performance", manifest: "/manifest.webmanifest" };
+export const metadata: Metadata = { title: "DriverIQ", description: "Driver safety and performance", manifest: "/manifest.webmanifest", robots: { index: false, follow: false } };
 export const viewport: Viewport = { themeColor: "#0f1e3d", width: "device-width", initialScale: 1 };
 
 function SetupNeeded({ message }: { message: string }) {
@@ -37,7 +37,7 @@ function SetupNeeded({ message }: { message: string }) {
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
   const ctx = await loadLayoutContext();
   if (ctx.kind !== "ok") {
-    const own = ["/setup", "/join", "/enter", "/login", "/status"].includes((await headers()).get("x-diq-path") ?? "");
+    const own = ["/setup", "/join", "/enter", "/login", "/status", "/public"].includes((await headers()).get("x-diq-path") ?? "");
     return (
       <html lang="en">
         <body>{ctx.kind === "signed_out" || own ? children : <SetupNeeded message={ctx.message} />}</body>

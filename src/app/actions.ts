@@ -73,7 +73,7 @@ export async function resetDemo() {
 export async function signOut() {
   if (isAuthConfigured()) await (await userClient()).auth.signOut();
   const { redirect } = await import("next/navigation");
-  redirect("/login");
+  redirect("/public");
 }
 
 // ── alerts ───────────────────────────────────────────────────────────────────
