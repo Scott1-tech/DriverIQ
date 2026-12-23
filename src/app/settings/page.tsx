@@ -1,3 +1,4 @@
+import { PrivateLink } from "./PrivateLink";
 import Link from "next/link";
 import { loadPageContext } from "@/data/session";
 import { loadCodeLibrary, loadCrashTypes, resetDemo, saveSettings, setRole, signOut, updateDatabase, verifyCompany } from "../actions";
@@ -31,6 +32,7 @@ export default async function Settings() {
   }
   const verified = companies.filter((c) => c.verifiedName && c.allowed).length;
   const hasKey = !!process.env.FMCSA_WEBKEY;
+  const linkMade = live && admin ? await (await import("@/db/privateLink")).privateLinkMade(user.id) : null;
   let pending: string[] | null = null;
   if (live && admin) { try { const b = await import("@/db/bootstrap"); if (b.isBootstrapConfigured()) pending = await b.pendingMigrations(); } catch { pending = null; } }
   return (
@@ -60,6 +62,7 @@ export default async function Settings() {
         </Card>
       )}
 
+      {live && admin && <div id="private-link" className="scroll-mt-4"><Card title="Private link"><PrivateLink made={linkMade} /></Card></div>}
       {live ? (
       <Card title="Signed in">
         <form id="access" action={signOut} className="flex flex-wrap items-center gap-3 text-sm">

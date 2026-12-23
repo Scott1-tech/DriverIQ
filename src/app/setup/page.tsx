@@ -34,7 +34,7 @@ async function submit(fd: FormData) {
   const { error } = await (await userClient()).auth.signInWithPassword({ email, password });
   if (error) redirect(`/login?e=${encodeURIComponent("Password saved, but sign-in failed: " + error.message)}`);
   revalidatePath("/", "layout");
-  redirect("/");
+  redirect("/settings#private-link"); // so the next visit needs no password
 }
 
 export default async function Setup({ searchParams }: { searchParams: Promise<{ e?: string }> }) {

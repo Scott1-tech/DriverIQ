@@ -1,10 +1,10 @@
 "use server";
-import { headers } from "next/headers";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { currentUser } from "@/data/session";
 import { canManageTeam, ROLES } from "@/domain/team";
 import { COMPANIES } from "@/domain/types";
+import { siteUrl } from "@/lib/site";
 import * as team from "@/db/team";
 
 export interface TeamResult { error?: string; ok?: string; link?: string }
@@ -17,12 +17,7 @@ async function admin() {
   if (!live) throw new Error("This is sample data, so nothing is saved.");
   return user;
 }
-/** Always the main address: links to a single deployment stop working or ask for a Vercel login. */
-async function joinLink(token: string) {
-  const h = await headers();
-  const site = process.env.VERCEL_ENV === "production" && process.env.VERCEL_PROJECT_PRODUCTION_URL ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}` : (h.get("origin") ?? `https://${h.get("host")}`);
-  return `${site}/join?t=${token}`;
-}
+const joinLink = async (token: string) => `${await siteUrl()}/join?t=${token}`;
 async function run(work: () => Promise<TeamResult>): Promise<TeamResult> {
   try { const r = await work(); revalidatePath("/team"); return r; }
   catch (e) { if ((e as { digest?: string }).digest?.startsWith("NEXT_REDIRECT")) throw e; return { error: e instanceof z.ZodError ? e.issues[0].message : (e as Error).message }; }

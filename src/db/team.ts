@@ -90,7 +90,7 @@ export async function changeAccess(actor: User, userId: string, wanted: Partial<
   const current = await rolesOf(userId);
   if (!current.some((m) => adminCompanies(actor).includes(m.company))) throw new Error("This person is not on your team");
   const u = await person(userId), plan = await writeAccess(actor, { id: userId, email: u.email ?? userId }, current, wanted);
-  if (plan.remove.length && !(await rolesOf(userId)).length) await serviceDb().auth.admin.updateUserById(userId, { app_metadata: { invite: null } }); // no access left: an unused link must die too
+  if (plan.remove.length && !(await rolesOf(userId)).length) await serviceDb().auth.admin.updateUserById(userId, { app_metadata: { invite: null, private_link: null } }); // no access left: an unused link must die too
   return plan;
 }
 export async function newLink(actor: User, userId: string): Promise<string> {
